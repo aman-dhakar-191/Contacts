@@ -78,7 +78,12 @@ fun CallDetailsScreen(vm: AppViewModel, number: String) {
     val key = PhoneUtil.key(number)
     val calls = remember(history, key) { history.filter { PhoneUtil.key(it.number) == key } }
     val contact = index[key]
-    val name = contact?.name ?: calls.firstNotNullOfOrNull { it.cachedName?.takeIf { n -> n.isNotBlank() } }
+    // Same order as Recents: saved contact, then the call log's name, then a caller-ID name remembered from an
+    // earlier call (only when that setting is on).
+    val remembered = remember(key) {
+        if (contact == null && vm.prefs.rememberCallerNames) io.github.amandhakar.contacts.data.CallerNames(ctx).get(number) else null
+    }
+    val name = contact?.name ?: calls.firstNotNullOfOrNull { it.cachedName?.takeIf { n -> n.isNotBlank() } } ?: remembered
     val tag = calls.firstNotNullOfOrNull { tags[it.id] }
     val recordings by produceState(0, key) {
         value = withContext(Dispatchers.IO) {
