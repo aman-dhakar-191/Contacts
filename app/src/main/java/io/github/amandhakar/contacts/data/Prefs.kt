@@ -149,6 +149,11 @@ class Prefs(ctx: Context) {
 
     /** JSON of the last recording test, see RecordingProbe. */
     /** The input (enum name) that last made a call recording with sound on this phone; tried early next time. */
+    /** Time of the newest app exit already written to the recording log. */
+    var lastExitLogged: Long
+        get() = sp.getLong("last_exit_logged", 0L)
+        set(v) = sp.edit().putLong("last_exit_logged", v).apply()
+
     var lastWorkingSource: String?
         get() = sp.getString("last_working_source", null)
         set(v) = sp.edit().putString("last_working_source", v).apply()

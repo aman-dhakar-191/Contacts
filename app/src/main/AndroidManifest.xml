@@ -99,9 +99,11 @@
 
         <receiver android:name=".call.CallActionReceiver" android:exported="false" />
 
-        <!-- Off until you turn it on in Android settings. Does nothing; used by the recording test. -->
+        <!-- Off until you turn it on in Android settings. Does nothing; used by the recording test. Own process so an app crash
+             does not stop it (Android then shows it as "Not working" until it is switched off and on). -->
         <service
             android:name=".call.AccessibilityHelper"
+            android:process=":a11y"
             android:exported="true"
             android:label="@string/app_name"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">

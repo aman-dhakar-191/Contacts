@@ -79,7 +79,7 @@ object RecordingProbe {
                 }
                 Prefs(app).lastProbe = toJson(out)
                 RecordingLog.add(app, "recording test: " + out.joinToString("; ") { "${it.source.name} ${it.status.name} peak ${it.peak}" + if (it.silencedBySystem) " silenced" else "" } +
-                    "; accessibility helper ${if (AccessibilityHelper.isEnabled(app)) "on" else "off"}")
+                    "; accessibility helper ${AccessibilityHelper.state(app)}")
                 Telemetry.event("recording_test", *out.map { it.source.name to it.status.name }.toTypedArray(),
                     "a11y" to AccessibilityHelper.isEnabled(app), "far_side" to out.any { it.source.capturesFarSide && it.status == ProbeStatus.SIGNAL })
             } finally {
