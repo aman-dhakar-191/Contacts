@@ -154,6 +154,45 @@ fun SettingsScreen(vm: AppViewModel, requestPermissions: () -> Unit, requestDefa
                 InfoRow(Icons.Filled.Security, "Permissions", "Check that contacts, phone, call log, microphone and notifications are allowed" + if (vm.bluetoothNames) " (and Bluetooth, an experimental option)" else "", onClick = requestPermissions)
             }
 
+            SectionLabel("Incoming calls")
+            GroupCard {
+                val IS = io.github.amandhakar.contacts.call.IncomingScreen
+                var autoOpen by remember { mutableStateOf(vm.prefs.autoOpenCallScreen) }
+                var usage by remember { mutableStateOf(IS.hasUsageAccess(ctx)) }
+                var fullScreen by remember { mutableStateOf(IS.canUseFullScreen(ctx)) }
+                androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+                    usage = IS.hasUsageAccess(ctx); fullScreen = IS.canUseFullScreen(ctx)
+                    onPauseOrDispose {}
+                }
+                InfoRow(
+                    Icons.Filled.Phone, "Open the call screen for incoming calls",
+                    "When you're on the home screen, the lock screen or the screen is off. Over another app you still get the popup." +
+                        (IS.lastDecision?.let { " Last call: $it." } ?: ""),
+                    trailing = { Switch(autoOpen, { autoOpen = it; vm.prefs.autoOpenCallScreen = it }) },
+                )
+                if (autoOpen && !usage) {
+                    InfoRow(
+                        Icons.Filled.Security, "Allow usage access",
+                        "Needed to tell the home screen from another app. Until then, only a locked or dark screen opens the call screen.",
+                        trailing = { Button(onClick = { IS.open(ctx, IS.usageAccessIntent(ctx), Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }) { Text("Allow") } },
+                    )
+                }
+                if (!fullScreen) {
+                    InfoRow(
+                        Icons.Filled.Security, "Allow full-screen calls",
+                        "Android has turned off full-screen notifications for this app, so a call on the lock screen shows only a popup.",
+                        trailing = { Button(onClick = { IS.open(ctx, IS.fullScreenIntent(ctx), IS.appDetails(ctx)) }) { Text("Allow") } },
+                    )
+                }
+                if (IS.isXiaomi()) {
+                    InfoRow(
+                        Icons.Filled.Tune, "Xiaomi pop-up permissions",
+                        "Turn on \"Display pop-up windows while running in the background\" and \"Show on Lock screen\" for Contacts.",
+                        onClick = { IS.open(ctx, IS.xiaomiPermissionsIntent(ctx), IS.appDetails(ctx)) },
+                    )
+                }
+            }
+
             SectionLabel("Google contacts")
             GroupCard {
                 InfoRow(
