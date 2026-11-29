@@ -58,7 +58,10 @@ import androidx.compose.ui.unit.dp
 import io.github.amandhakar.contacts.AppViewModel
 import io.github.amandhakar.contacts.data.AccountInfo
 import io.github.amandhakar.contacts.data.ContactDetail
+import io.github.amandhakar.contacts.data.CallerNames
 import io.github.amandhakar.contacts.data.ContactDraft
+import io.github.amandhakar.contacts.util.PhoneUtil
+import io.github.amandhakar.contacts.util.SuggestedName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -93,6 +96,14 @@ fun EditScreen(vm: AppViewModel, id: Long?, prefillNumber: String?) {
             loaded = true
         } else {
             if (!prefillNumber.isNullOrBlank()) phones.add(Phone.TYPE_MOBILE to prefillNumber) else phones.add(Phone.TYPE_MOBILE to "")
+            // Adding a number from Recents, Call details or the keypad: fill in the name Android or caller ID gave
+            // for it, if any, so it only needs checking. Left empty when nothing is known.
+            if (!prefillNumber.isNullOrBlank() && name.isBlank()) {
+                val key = PhoneUtil.key(prefillNumber)
+                val logNames = vm.history.value.filter { PhoneUtil.key(it.number) == key }.map { it.cachedName }
+                val remembered = if (vm.prefs.rememberCallerNames) CallerNames(ctx).get(prefillNumber) else null
+                SuggestedName.pick(logNames, remembered)?.let { name = it }
+            }
             account = vm.defaultAccount()?.let { AccountInfo(it.name, it.type) }
         }
     }
