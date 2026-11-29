@@ -157,6 +157,31 @@ class Prefs(ctx: Context) {
         get() = sp.getString("last_probe", null)
         set(v) = sp.edit().putString("last_probe", v).apply()
 
+    /** Open the full call screen for an incoming call when no other app is in front (home screen, lock screen, screen off). */
+    var autoOpenCallScreen: Boolean
+        get() = sp.getBoolean("auto_open_call_screen", true)
+        set(v) = sp.edit().putBoolean("auto_open_call_screen", v).apply()
+
+    /** The "allow usage access" banner was dismissed, so it isn't shown again. */
+    var usageAccessBannerDismissed: Boolean
+        get() = sp.getBoolean("usage_access_banner_dismissed", false)
+        set(v) = sp.edit().putBoolean("usage_access_banner_dismissed", v).apply()
+
+    /** Contact IDs whose calls ring even while Do Not Disturb is on. */
+    fun ringsThroughDnd(contactId: Long): Boolean =
+        sp.getStringSet("dnd_bypass_ids", emptySet())?.contains(contactId.toString()) == true
+
+    fun setRingsThroughDnd(contactId: Long, on: Boolean) {
+        val now = sp.getStringSet("dnd_bypass_ids", emptySet())?.toMutableSet() ?: mutableSetOf()
+        if (on) now += contactId.toString() else now -= contactId.toString()
+        sp.edit().putStringSet("dnd_bypass_ids", now).apply()
+    }
+
+    /** The Do Not Disturb setting to put back after a call rang through it; -1 = nothing to put back. Kept here in case the app is killed mid-call. */
+    var dndRestoreFilter: Int
+        get() = sp.getInt("dnd_restore_filter", -1)
+        set(v) { sp.edit().putInt("dnd_restore_filter", v).commit() }
+
     fun speedDial(slot: Int): Pair<String, String>? {
         val v = sp.getString("sd_$slot", null) ?: return null
         val i = v.indexOf('|')

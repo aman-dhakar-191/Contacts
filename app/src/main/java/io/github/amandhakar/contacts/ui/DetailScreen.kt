@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.CallMade
 import androidx.compose.material.icons.filled.CallMissed
 import androidx.compose.material.icons.filled.CallReceived
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.MoreVert
@@ -84,6 +85,7 @@ fun DetailScreen(vm: AppViewModel, id: Long) {
     }
     var confirmDelete by remember { mutableStateOf(false) }
     var topMenu by remember { mutableStateOf(false) }
+    var askDndAccess by remember { mutableStateOf(false) }
     val d = detail
 
     fun sms(number: String) { try { ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$number"))) } catch (_: Exception) {} }
@@ -129,6 +131,28 @@ fun DetailScreen(vm: AppViewModel, id: Long) {
                     "Caller screen customization",
                     "A wallpaper and photo just for calls with this contact",
                     onClick = { vm.push(Screen.CallerCustomization(d.id)) },
+                )
+                var dndOn by remember(d.id) { mutableStateOf(vm.prefs.ringsThroughDnd(d.id)) }
+                var hasDndAccess by remember { mutableStateOf(io.github.amandhakar.contacts.call.DndBypass.hasAccess(ctx)) }
+                androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+                    hasDndAccess = io.github.amandhakar.contacts.call.DndBypass.hasAccess(ctx)
+                    onPauseOrDispose {}
+                }
+                fun setDnd(on: Boolean) {
+                    dndOn = on
+                    vm.prefs.setRingsThroughDnd(d.id, on)
+                    if (on && !hasDndAccess) askDndAccess = true
+                }
+                InfoRow(
+                    Icons.Filled.DoNotDisturbOn,
+                    "Ring through Do Not Disturb",
+                    when {
+                        !dndOn -> "Calls from ${d.name} stay silent while Do Not Disturb is on"
+                        hasDndAccess -> "Calls from ${d.name} ring at normal volume even in Do Not Disturb"
+                        else -> "Rings on the alarm volume. Allow Do Not Disturb access to use the ring volume."
+                    },
+                    onClick = { if (dndOn && !hasDndAccess) askDndAccess = true else setDnd(!dndOn) },
+                    trailing = { androidx.compose.material3.Switch(dndOn, { setDnd(it) }) },
                 )
             }
 
@@ -222,6 +246,21 @@ fun DetailScreen(vm: AppViewModel, id: Long) {
             OutlinedButton(onClick = { vm.pop(); vm.tab = 1 }, Modifier.padding(16.dp)) { Text("Open full call history") }
             Spacer(Modifier.height(24.dp))
         }
+    }
+
+    if (askDndAccess) {
+        AlertDialog(
+            onDismissRequest = { askDndAccess = false },
+            title = { Text("Allow Do Not Disturb access?") },
+            text = { Text("So this contact's calls can ring at your normal ring volume, Contacts turns Do Not Disturb off while their call rings and back on as soon as it stops. Without it, the call rings on the alarm volume instead.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    askDndAccess = false
+                    try { ctx.startActivity(io.github.amandhakar.contacts.call.DndBypass.accessIntent()) } catch (_: Exception) {}
+                }) { Text("Allow") }
+            },
+            dismissButton = { TextButton(onClick = { askDndAccess = false }) { Text("Not now") } },
+        )
     }
 
     if (confirmDelete && d != null) {

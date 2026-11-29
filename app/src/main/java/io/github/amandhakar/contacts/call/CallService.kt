@@ -43,6 +43,8 @@ class CallService : InCallService() {
         val prefs = io.github.amandhakar.contacts.data.Prefs(applicationContext)
         CallHub.rememberedName = { n -> if (prefs.rememberCallerNames) names.get(n) else null }
         ui.postDelayed(clock, 1000)
+        // Puts Do Not Disturb back if the app was stopped while a call was ringing through it.
+        DndBypass.restore(applicationContext)
         // Ear detection: screen off while the phone is at the ear during a call, back on when it is lowered.
         val ear = ProximityScreen(applicationContext)
         proximity = ear
@@ -53,6 +55,7 @@ class CallService : InCallService() {
 
     override fun onDestroy() {
         ui.removeCallbacks(clock)
+        DndBypass.stop(applicationContext, null)
         proximity?.release()
         proximity = null
         CallHub.service = null
@@ -83,6 +86,7 @@ class CallService : InCallService() {
         scope.launch {
             val caller = ContactsRepo(applicationContext).lookup(number)
             CallHub.setCaller(call, caller)
+            if (stateOf(call) == Call.STATE_RINGING) DndBypass.maybeStart(applicationContext, call, caller?.contactId, number)
             updateNotifications()
             // Categorise it (only does anything when the identifier is on); logged either way
             val tag = io.github.amandhakar.contacts.identifier.Identifier.classifyLive(applicationContext, number, caller?.name, incomingCall)
@@ -92,6 +96,12 @@ class CallService : InCallService() {
 
         updateNotifications()
         if (call.state != Call.STATE_RINGING) openCallScreen()
+        else scope.launch {
+            // Nothing else in front (home screen, lock screen, screen off): show the whole call screen, not only the popup.
+            val open = IncomingScreen.shouldOpen(applicationContext)
+            Telemetry.event("incoming_auto_open", "opened" to open)
+            if (open) ui.post { if (stateOf(call) == Call.STATE_RINGING) openCallScreen() }
+        }
         maybeAutoRecord(call, "call added")
     }
 
@@ -113,6 +123,7 @@ class CallService : InCallService() {
         callbacks.remove(call)?.let { call.unregisterCallback(it) }
         val wasAnswered = answered.remove(call)
         autoDecided.remove(call)
+        DndBypass.stop(applicationContext, call)
         CallHub.remove(call)
         updateNotifications()
 
@@ -157,6 +168,7 @@ class CallService : InCallService() {
         updateNotifications()
         val info = CallHub.calls.value.firstOrNull { it.call == call } ?: return
         if (info.state == Call.STATE_ACTIVE) answered += call
+        if (info.state != Call.STATE_RINGING) DndBypass.stop(applicationContext, call)
         maybeAutoRecord(call, "state changed")
     }
 

@@ -42,6 +42,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -183,11 +186,43 @@ private fun MainTabs(vm: AppViewModel, requestDefaultDialer: () -> Unit) {
                     }
                 }
             }
+            UsageAccessBanner(vm)
             when (vm.tab) {
                 0 -> FavoritesTab(vm)
                 1 -> RecentsTab(vm)
                 2 -> ContactsTab(vm)
                 else -> KeypadTab(vm)
+            }
+        }
+    }
+}
+
+/** One-time ask for usage access, so incoming calls can open the full call screen when you're on the home screen. */
+@Composable
+private fun UsageAccessBanner(vm: AppViewModel) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val IS = io.github.amandhakar.contacts.call.IncomingScreen
+    var show by remember { mutableStateOf(false) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(vm.isDefaultDialer) {
+        show = vm.isDefaultDialer && vm.prefs.autoOpenCallScreen && !vm.prefs.usageAccessBannerDismissed && !IS.hasUsageAccess(ctx)
+        onPauseOrDispose {}
+    }
+    if (!show) return
+    Surface(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Column(Modifier.padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
+            Text(
+                "Allow usage access so incoming calls open the full call screen when you're on the home screen.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End) {
+                TextButton(onClick = { vm.prefs.usageAccessBannerDismissed = true; show = false }) { Text("Not now") }
+                TextButton(onClick = {
+                    vm.prefs.usageAccessBannerDismissed = true
+                    IS.open(ctx, IS.usageAccessIntent(ctx), android.content.Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                }) { Text("Allow") }
             }
         }
     }
