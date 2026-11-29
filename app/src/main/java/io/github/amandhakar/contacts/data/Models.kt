@@ -8,7 +8,30 @@ data class ContactSummary(
     val starred: Boolean,
 )
 
-data class PhoneEntry(val number: String, val label: String, val type: Int = 2)
+/**
+ * One phone number row. [dataId] and [rawContactId] say where it is stored, because a contact shown as one can
+ * be several linked raw contacts (Google, phone, SIM, WhatsApp...), each with its own copy of the numbers.
+ */
+data class PhoneEntry(
+    val number: String,
+    val label: String,
+    val type: Int = 2,
+    val dataId: Long? = null,
+    val rawContactId: Long? = null,
+    val readOnly: Boolean = false,
+    val source: String? = null,
+)
+
+data class EmailEntry(
+    val address: String,
+    val dataId: Long? = null,
+    val rawContactId: Long? = null,
+    val readOnly: Boolean = false,
+    val source: String? = null,
+)
+
+/** A linked raw contact: one account's copy of the contact. */
+data class RawSource(val id: Long, val account: AccountInfo, val label: String, val readOnly: Boolean)
 
 data class AccountInfo(val name: String?, val type: String?, val count: Int = 0) {
     val isGoogle get() = type == "com.google"
@@ -49,18 +72,31 @@ data class ContactDetail(
     val groupIds: Set<Long>,
     val rawContactId: Long?,
     val account: AccountInfo?,
-)
+    val emailRows: List<EmailEntry> = emptyList(),
+    val sources: List<RawSource> = emptyList(),
+) {
+    /** The numbers as shown: one row per number, however many accounts and formats hold it. */
+    val phoneGroups: List<PhoneDedupe.Group> get() = PhoneDedupe.collapse(phones)
+}
+
+/** A phone in the editor. [dataId] is set for a number that is already saved. */
+data class DraftPhone(val type: Int, val number: String, val dataId: Long? = null, val rawContactId: Long? = null, val source: String? = null)
+
+data class DraftEmail(val address: String, val dataId: Long? = null, val rawContactId: Long? = null, val source: String? = null)
 
 class ContactDraft(
     val id: Long?, // null = new contact
     val rawContactId: Long?,
     val name: String,
-    val phones: List<Pair<Int, String>>, // phone type, number
-    val emails: List<String>,
+    val phones: List<DraftPhone>,
+    val emails: List<DraftEmail>,
     val groupIds: Set<Long>,
     val account: AccountInfo?, // only used for new contacts
     val photo: ByteArray?, // new photo (JPEG), null = unchanged
     val removePhoto: Boolean = false,
+    // The editable rows as they were when the editor opened; saved rows missing from [phones]/[emails] are deleted.
+    val originalPhones: List<PhoneEntry> = emptyList(),
+    val originalEmails: List<EmailEntry> = emptyList(),
 )
 
 data class CallerInfo(val contactId: Long, val name: String, val photoUri: String?)

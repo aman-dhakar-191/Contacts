@@ -159,7 +159,8 @@ fun DetailScreen(vm: AppViewModel, id: Long) {
             if (d.phones.isNotEmpty()) {
                 SectionLabel("Phone")
                 GroupCard {
-                    d.phones.forEach { p ->
+                    // One row per number: linked accounts often hold the same number in several formats.
+                    d.phoneGroups.forEach { p ->
                         var menu by remember { mutableStateOf(false) }
                         var flagging by remember { mutableStateOf(false) }
                         InfoRow(

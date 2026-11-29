@@ -1,6 +1,8 @@
 package io.github.amandhakar.contacts.data
 
+import android.accounts.AccountManager
 import android.content.ContentProviderOperation
+import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
@@ -169,36 +171,78 @@ class ContactsRepo(private val ctx: Context) {
         }
         if (!found) return null
 
+        // Every linked raw contact, so each number can say which account holds it and whether it can be edited.
+        val sources = LinkedHashMap<Long, RawSource>()
+        val readOnlyTypes = readOnlyAccountTypes()
+        cr.query(
+            RawContacts.CONTENT_URI,
+            arrayOf(RawContacts._ID, RawContacts.ACCOUNT_NAME, RawContacts.ACCOUNT_TYPE, RawContacts.RAW_CONTACT_IS_READ_ONLY),
+            "${RawContacts.CONTACT_ID}=? AND ${RawContacts.DELETED}=0", arrayOf(id.toString()), null,
+        )?.use { c ->
+            while (c.moveToNext()) {
+                val acc = AccountInfo(c.getString(1), c.getString(2))
+                val ro = c.getInt(3) == 1 || (acc.type != null && acc.type in readOnlyTypes)
+                sources[c.getLong(0)] = RawSource(c.getLong(0), acc, accountLabel(acc), ro)
+            }
+        }
+
         val phones = ArrayList<PhoneEntry>()
-        val emails = ArrayList<String>()
+        val emailRows = ArrayList<EmailEntry>()
         val groups = HashSet<Long>()
         cr.query(
-            Data.CONTENT_URI, arrayOf(Data.MIMETYPE, Data.DATA1, Data.DATA2, Data.DATA3),
+            Data.CONTENT_URI, arrayOf(Data.MIMETYPE, Data.DATA1, Data.DATA2, Data.DATA3, Data._ID, Data.RAW_CONTACT_ID),
             "${Data.CONTACT_ID}=?", arrayOf(id.toString()), null,
         )?.use { c ->
             while (c.moveToNext()) {
                 val v = c.getString(1) ?: continue
+                val rawId = c.getLong(5)
+                val src = sources[rawId]
+                if (src == null && sources.isNotEmpty()) continue // a raw contact that is being deleted
                 when (c.getString(0)) {
                     Phone.CONTENT_ITEM_TYPE -> {
                         val type = c.getInt(2)
-                        phones += PhoneEntry(v, Phone.getTypeLabel(ctx.resources, type, c.getString(3)).toString(), type)
+                        phones += PhoneEntry(
+                            v, Phone.getTypeLabel(ctx.resources, type, c.getString(3)).toString(), type,
+                            dataId = c.getLong(4), rawContactId = rawId, readOnly = src?.readOnly ?: false, source = src?.label,
+                        )
                     }
-                    Email.CONTENT_ITEM_TYPE -> emails += v
+                    Email.CONTENT_ITEM_TYPE -> emailRows += EmailEntry(v, c.getLong(4), rawId, src?.readOnly ?: false, src?.label)
                     GroupMembership.CONTENT_ITEM_TYPE -> v.toLongOrNull()?.let { groups += it }
                 }
             }
         }
-        var raw: Long? = null
-        var account: AccountInfo? = null
-        cr.query(
-            RawContacts.CONTENT_URI, arrayOf(RawContacts._ID, RawContacts.ACCOUNT_NAME, RawContacts.ACCOUNT_TYPE),
-            "${RawContacts.CONTACT_ID}=? AND ${RawContacts.DELETED}=0", arrayOf(id.toString()), null,
-        )?.use { c ->
-            if (c.moveToFirst()) {
-                raw = c.getLong(0); account = AccountInfo(c.getString(1), c.getString(2))
+        // The copy that the editor writes name, labels and new numbers to: Google first, then any editable one.
+        val main = sources.values.filter { !it.readOnly }.let { w -> w.firstOrNull { it.account.isGoogle } ?: w.firstOrNull() }
+            ?: sources.values.firstOrNull()
+        return ContactDetail(
+            id, lookup, name, photo, starred, phones, emailRows.map { it.address }.distinctBy { it.lowercase() }, groups,
+            main?.id, main?.account, emailRows, sources.values.toList(),
+        )
+    }
+
+    /** Account types whose contacts only their own app can change (WhatsApp, Telegram, Signal and the like). */
+    private fun readOnlyAccountTypes(): Set<String> = try {
+        ContentResolver.getSyncAdapterTypes()
+            .filter { it.authority == ContactsContract.AUTHORITY }
+            .groupBy { it.accountType }
+            .filterValues { adapters -> adapters.none { it.supportsUploading() } }
+            .keys
+    } catch (_: Exception) {
+        emptySet()
+    }
+
+    /** "Google · name@gmail.com", "WhatsApp", "Phone". */
+    private fun accountLabel(a: AccountInfo): String {
+        if (a.type == null) return "Phone"
+        val app = try {
+            AccountManager.get(ctx).authenticatorTypes.firstOrNull { it.type == a.type }?.let { d ->
+                ctx.packageManager.getResourcesForApplication(d.packageName).getString(d.labelId)
             }
+        } catch (_: Exception) {
+            null
         }
-        return ContactDetail(id, lookup, name, photo, starred, phones, emails.distinct(), groups, raw, account)
+        val name = a.name?.takeIf { n -> app == null || !n.equals(app, ignoreCase = true) }
+        return listOfNotNull(app ?: if (name == null) a.type else null, name).joinToString(" · ")
     }
 
     /** Every contact number in one query, over every account: last-10-digits key -> (contact id, name). */
@@ -245,13 +289,16 @@ class ContactsRepo(private val ctx: Context) {
             val b = ContentProviderOperation.newInsert(Data.CONTENT_URI)
             return if (isNew) b.withValueBackReference(Data.RAW_CONTACT_ID, 0) else b.withValue(Data.RAW_CONTACT_ID, d.rawContactId)
         }
+        fun dataRow(dataId: Long) = ContentUris.withAppendedId(Data.CONTENT_URI, dataId)
         if (isNew) {
             ops += ContentProviderOperation.newInsert(RawContacts.CONTENT_URI)
                 .withValue(RawContacts.ACCOUNT_TYPE, d.account?.type)
                 .withValue(RawContacts.ACCOUNT_NAME, d.account?.name)
                 .build()
         } else {
-            val mimes = mutableListOf(StructuredName.CONTENT_ITEM_TYPE, Phone.CONTENT_ITEM_TYPE, Email.CONTENT_ITEM_TYPE, GroupMembership.CONTENT_ITEM_TYPE)
+            // Name, labels and photo live on the main copy. Phones and emails are changed row by row below, so
+            // numbers kept in other linked accounts are never copied into this one.
+            val mimes = mutableListOf(StructuredName.CONTENT_ITEM_TYPE, GroupMembership.CONTENT_ITEM_TYPE)
             if (d.photo != null || d.removePhoto) mimes += Photo.CONTENT_ITEM_TYPE
             ops += ContentProviderOperation.newDelete(Data.CONTENT_URI)
                 .withSelection(
@@ -261,14 +308,43 @@ class ContactsRepo(private val ctx: Context) {
         }
         ops += dataInsert().withValue(Data.MIMETYPE, StructuredName.CONTENT_ITEM_TYPE)
             .withValue(StructuredName.DISPLAY_NAME, d.name).build()
-        for ((type, number) in d.phones.filter { it.second.isNotBlank() }) {
-            ops += dataInsert().withValue(Data.MIMETYPE, Phone.CONTENT_ITEM_TYPE)
-                .withValue(Phone.NUMBER, number.trim()).withValue(Phone.TYPE, type).build()
+
+        // Phones. Only rows the editor loaded as editable can be changed or deleted.
+        val origPhones = d.originalPhones.filter { !it.readOnly && it.dataId != null }.associateBy { it.dataId!! }
+        val keptPhones = d.phones.mapNotNull { p -> p.dataId?.takeIf { p.number.isNotBlank() } }.toSet()
+        for (id in origPhones.keys - keptPhones) {
+            ops += ContentProviderOperation.newDelete(dataRow(id))
+                .withSelection("${Data.MIMETYPE}=?", arrayOf(Phone.CONTENT_ITEM_TYPE)).build()
         }
-        for (e in d.emails.filter { it.isNotBlank() }) {
-            ops += dataInsert().withValue(Data.MIMETYPE, Email.CONTENT_ITEM_TYPE)
-                .withValue(Email.ADDRESS, e.trim()).withValue(Email.TYPE, Email.TYPE_HOME).build()
+        for (p in d.phones.filter { it.number.isNotBlank() }) {
+            val orig = p.dataId?.let { origPhones[it] }
+            when {
+                p.dataId == null || isNew -> ops += dataInsert().withValue(Data.MIMETYPE, Phone.CONTENT_ITEM_TYPE)
+                    .withValue(Phone.NUMBER, p.number.trim()).withValue(Phone.TYPE, p.type).build()
+                orig != null && orig.number != p.number.trim() -> ops += ContentProviderOperation.newUpdate(dataRow(orig.dataId!!))
+                    .withSelection("${Data.MIMETYPE}=?", arrayOf(Phone.CONTENT_ITEM_TYPE))
+                    .withValue(Phone.NUMBER, p.number.trim()).build()
+            }
         }
+
+        // Emails, the same way.
+        val origEmails = d.originalEmails.filter { !it.readOnly && it.dataId != null }.associateBy { it.dataId!! }
+        val keptEmails = d.emails.mapNotNull { e -> e.dataId?.takeIf { e.address.isNotBlank() } }.toSet()
+        for (id in origEmails.keys - keptEmails) {
+            ops += ContentProviderOperation.newDelete(dataRow(id))
+                .withSelection("${Data.MIMETYPE}=?", arrayOf(Email.CONTENT_ITEM_TYPE)).build()
+        }
+        for (e in d.emails.filter { it.address.isNotBlank() }) {
+            val orig = e.dataId?.let { origEmails[it] }
+            when {
+                e.dataId == null || isNew -> ops += dataInsert().withValue(Data.MIMETYPE, Email.CONTENT_ITEM_TYPE)
+                    .withValue(Email.ADDRESS, e.address.trim()).withValue(Email.TYPE, Email.TYPE_HOME).build()
+                orig != null && orig.address != e.address.trim() -> ops += ContentProviderOperation.newUpdate(dataRow(orig.dataId!!))
+                    .withSelection("${Data.MIMETYPE}=?", arrayOf(Email.CONTENT_ITEM_TYPE))
+                    .withValue(Email.ADDRESS, e.address.trim()).build()
+            }
+        }
+
         for (g in d.groupIds) {
             ops += dataInsert().withValue(Data.MIMETYPE, GroupMembership.CONTENT_ITEM_TYPE)
                 .withValue(GroupMembership.GROUP_ROW_ID, g).build()
@@ -360,7 +436,7 @@ class ContactsRepo(private val ctx: Context) {
             val ok = save(
                 ContactDraft(
                     id = null, rawContactId = null, name = c.name,
-                    phones = c.phones.map { Phone.TYPE_MOBILE to it }, emails = c.emails,
+                    phones = c.phones.map { DraftPhone(Phone.TYPE_MOBILE, it) }, emails = c.emails.map { DraftEmail(it) },
                     groupIds = emptySet(), account = account, photo = null,
                 ),
             )

@@ -60,6 +60,9 @@ import io.github.amandhakar.contacts.data.AccountInfo
 import io.github.amandhakar.contacts.data.ContactDetail
 import io.github.amandhakar.contacts.data.CallerNames
 import io.github.amandhakar.contacts.data.ContactDraft
+import io.github.amandhakar.contacts.data.DraftEmail
+import io.github.amandhakar.contacts.data.DraftPhone
+import io.github.amandhakar.contacts.data.PhoneDedupe
 import io.github.amandhakar.contacts.util.PhoneUtil
 import io.github.amandhakar.contacts.util.SuggestedName
 import kotlinx.coroutines.Dispatchers
@@ -75,8 +78,8 @@ fun EditScreen(vm: AppViewModel, id: Long?, prefillNumber: String?) {
     var loaded by remember { mutableStateOf(id == null) }
     var detail by remember { mutableStateOf<ContactDetail?>(null) }
     var name by remember { mutableStateOf("") }
-    val phones = remember { mutableStateListOf<Pair<Int, String>>() }
-    val emails = remember { mutableStateListOf<String>() }
+    val phones = remember { mutableStateListOf<DraftPhone>() }
+    val emails = remember { mutableStateListOf<DraftEmail>() }
     var groupIds by remember { mutableStateOf(setOf<Long>()) }
     var account by remember { mutableStateOf<AccountInfo?>(null) }
     var accountMenu by remember { mutableStateOf(false) }
@@ -89,13 +92,14 @@ fun EditScreen(vm: AppViewModel, id: Long?, prefillNumber: String?) {
             val d = withContext(Dispatchers.IO) { vm.contactsRepo.detail(id) }
             if (d != null) {
                 detail = d; name = d.name
-                phones.clear(); phones.addAll(d.phones.map { it.type to it.number })
-                emails.clear(); emails.addAll(d.emails)
+                // Only numbers this app may change go in the editor; ones another app keeps (WhatsApp...) are listed below.
+                phones.clear(); phones.addAll(d.phones.filter { !it.readOnly }.map { DraftPhone(it.type, it.number, it.dataId, it.rawContactId, it.source) })
+                emails.clear(); emails.addAll(d.emailRows.filter { !it.readOnly }.map { DraftEmail(it.address, it.dataId, it.rawContactId, it.source) })
                 groupIds = d.groupIds
             }
             loaded = true
         } else {
-            if (!prefillNumber.isNullOrBlank()) phones.add(Phone.TYPE_MOBILE to prefillNumber) else phones.add(Phone.TYPE_MOBILE to "")
+            phones.add(DraftPhone(Phone.TYPE_MOBILE, prefillNumber?.takeIf { it.isNotBlank() } ?: ""))
             // Adding a number from Recents, Call details or the keypad: fill in the name Android or caller ID gave
             // for it, if any, so it only needs checking. Left empty when nothing is known.
             if (!prefillNumber.isNullOrBlank() && name.isBlank()) {
@@ -136,14 +140,15 @@ fun EditScreen(vm: AppViewModel, id: Long?, prefillNumber: String?) {
                 navigationIcon = { IconButton(onClick = { vm.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 actions = {
                     TextButton(
-                        enabled = !saving && loaded && (name.isNotBlank() || phones.any { it.second.isNotBlank() }),
+                        enabled = !saving && loaded && (name.isNotBlank() || phones.any { it.number.isNotBlank() }),
                         onClick = {
                             saving = true
                             val draft = ContactDraft(
                                 id = id, rawContactId = detail?.rawContactId,
-                                name = name.trim().ifBlank { phones.firstOrNull { it.second.isNotBlank() }?.second ?: "" },
+                                name = name.trim().ifBlank { phones.firstOrNull { it.number.isNotBlank() }?.number ?: "" },
                                 phones = phones.toList(), emails = emails.toList(), groupIds = groupIds.filter { g -> availableGroups.any { it.id == g } }.toSet(),
                                 account = account, photo = photoBytes,
+                                originalPhones = detail?.phones.orEmpty(), originalEmails = detail?.emailRows.orEmpty(),
                             )
                             vm.saveContact(draft) { ok ->
                                 saving = false
@@ -169,26 +174,58 @@ fun EditScreen(vm: AppViewModel, id: Long?, prefillNumber: String?) {
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(12.dp))
-            phones.forEachIndexed { i, (type, num) ->
+            // When the contact is linked from more than one account, say which account each number is saved in.
+            val manySources = (detail?.sources?.count { !it.readOnly } ?: 0) > 1
+            val mainRaw = detail?.rawContactId
+            val mainLabel = detail?.sources?.firstOrNull { it.id == mainRaw }?.label
+            phones.forEachIndexed { i, p ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
-                        num, { phones[i] = type to it }, label = { Text("Phone") }, singleLine = true,
+                        p.number, { phones[i] = p.copy(number = it) }, label = { Text("Phone") }, singleLine = true,
+                        supportingText = if (manySources) ({ Text("Saved in ${p.source ?: mainLabel ?: "this contact"}") }) else null,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.weight(1f),
                     )
                     IconButton(onClick = { phones.removeAt(i) }) { Icon(Icons.Filled.Close, "Remove") }
                 }
             }
-            TextButton(onClick = { phones.add(Phone.TYPE_MOBILE to "") }) { Text("Add phone") }
+            val dupPhones = PhoneDedupe.duplicateIndexes(phones, { it.number }, { it.rawContactId }, mainRaw)
+            val dupEmails = PhoneDedupe.duplicateEmailIndexes(emails, { it.address }, { it.rawContactId }, mainRaw)
+            Row {
+                TextButton(onClick = { phones.add(DraftPhone(Phone.TYPE_MOBILE, "")) }) { Text("Add phone") }
+                if (dupPhones.isNotEmpty() || dupEmails.isNotEmpty()) {
+                    TextButton(onClick = {
+                        dupPhones.asReversed().forEach { phones.removeAt(it) }
+                        dupEmails.asReversed().forEach { emails.removeAt(it) }
+                        val n = dupPhones.size + dupEmails.size
+                        Toast.makeText(ctx, "Removed $n duplicate${if (n == 1) "" else "s"}. Tap Save to keep the change.", Toast.LENGTH_LONG).show()
+                    }) { Text("Remove duplicates") }
+                }
+            }
+            val locked = detail?.phones?.filter { it.readOnly }.orEmpty()
+            if (locked.isNotEmpty()) {
+                // Numbers another app keeps (WhatsApp, Telegram...). Only that app can change them, and the contact
+                // page already shows each number once, so they're listed here just so nothing is a mystery.
+                val keys = phones.map { PhoneDedupe.key(it.number) }.toSet()
+                val shown = locked.filter { PhoneDedupe.key(it.number) !in keys }.distinctBy { PhoneDedupe.key(it.number) }
+                val apps = locked.mapNotNull { it.source }.distinct().joinToString(", ")
+                Text(
+                    if (shown.isEmpty()) "${apps.ifBlank { "Another app" }} also keeps a copy of these numbers. Only that app can change its copy."
+                    else "Kept by ${apps.ifBlank { "another app" }}, which is the only app that can change them: " + shown.joinToString(", ") { it.number },
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                )
+            }
             emails.forEachIndexed { i, e ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
-                        e, { emails[i] = it }, label = { Text("Email") }, singleLine = true,
+                        e.address, { emails[i] = e.copy(address = it) }, label = { Text("Email") }, singleLine = true,
+                        supportingText = if (manySources) ({ Text("Saved in ${e.source ?: mainLabel ?: "this contact"}") }) else null,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.weight(1f),
                     )
                     IconButton(onClick = { emails.removeAt(i) }) { Icon(Icons.Filled.Close, "Remove") }
                 }
             }
-            TextButton(onClick = { emails.add("") }) { Text("Add email") }
+            TextButton(onClick = { emails.add(DraftEmail("")) }) { Text("Add email") }
 
             if (availableGroups.isNotEmpty()) {
                 Text("Labels", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
