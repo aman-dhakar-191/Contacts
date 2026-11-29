@@ -6,7 +6,6 @@ import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
@@ -44,20 +43,26 @@ class AccessibilityHelper : AccessibilityService() {
             try { isEnabled(ctx) } catch (_: Exception) { null }, isConnected(ctx),
         )
 
-        /** Opens the helper's own page in Android settings where the phone allows it, otherwise the accessibility list. */
+        /**
+         * Opens the helper's own page in Android settings where the phone allows it (a hidden Settings action, so it may be
+         * refused), otherwise the accessibility list with the helper highlighted.
+         */
         fun openSettings(ctx: Context) {
+            val me = ComponentName(ctx, AccessibilityHelper::class.java).flattenToString()
             val flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            if (Build.VERSION.SDK_INT >= 31) {
-                try {
-                    ctx.startActivity(
-                        Intent(Settings.ACTION_ACCESSIBILITY_DETAILS_SETTINGS)
-                            .putExtra(Intent.EXTRA_COMPONENT_NAME, ComponentName(ctx, AccessibilityHelper::class.java).flattenToString())
-                            .addFlags(flags),
-                    )
-                    return
-                } catch (_: Exception) {}
-            }
-            try { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(flags)) } catch (_: Exception) {}
+            try {
+                ctx.startActivity(
+                    Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS").putExtra(Intent.EXTRA_COMPONENT_NAME, me).addFlags(flags),
+                )
+                return
+            } catch (_: Exception) {}
+            try {
+                ctx.startActivity(
+                    Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(flags)
+                        .putExtra(":settings:fragment_args_key", me)
+                        .putExtra(":settings:show_fragment_args", android.os.Bundle().apply { putString(":settings:fragment_args_key", me) }),
+                )
+            } catch (_: Exception) {}
         }
 
         /**
