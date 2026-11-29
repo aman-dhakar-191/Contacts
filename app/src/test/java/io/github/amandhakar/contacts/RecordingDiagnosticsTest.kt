@@ -199,4 +199,31 @@ class RecordingDiagnosticsTest {
         assertNull(RecordingDiagnostics.withTag("notes.txt", "both"))
         assertNull(RecordingDiagnostics.withTag("123_in.m4a", "both"))
     }
+
+    @Test fun givesUpAfterTwoSilentRounds() {
+        assertFalse(RecordingDiagnostics.shouldGiveUp(0))
+        assertTrue(RecordingDiagnostics.shouldGiveUp(1))
+        assertTrue(RecordingDiagnostics.shouldGiveUp(5))
+    }
+
+    @Test fun helperStateTellsOnFromRunning() {
+        assertEquals("on", RecordingDiagnostics.helperState(true, true))
+        assertEquals("on but not running", RecordingDiagnostics.helperState(true, false))
+        assertEquals("off", RecordingDiagnostics.helperState(false, false))
+        assertEquals("?", RecordingDiagnostics.helperState(null, false))
+    }
+
+    @Test fun blockedMessageSaysWhatToDo() {
+        assertTrue(RecordingDiagnostics.blockedMessage("on but not running").contains("turn it off and on"))
+        assertTrue(RecordingDiagnostics.blockedMessage("off").contains("Turning on the Accessibility helper"))
+        assertTrue(RecordingDiagnostics.blockedMessage("on").contains("Tap Record to try again"))
+    }
+
+    @Test fun exitLinesNameProcessAndReason() {
+        val line = RecordingDiagnostics.exitLine(0L, ":a11y", 4, null)
+        assertTrue(line, line.endsWith(" :a11y crash"))
+        assertTrue(RecordingDiagnostics.exitLine(0L, "", 16, null).endsWith(" main app updated"))
+        assertTrue(RecordingDiagnostics.exitLine(0L, "", 3, "lmk").endsWith(" main low memory (lmk)"))
+        assertEquals("unknown", RecordingDiagnostics.exitReason(99))
+    }
 }

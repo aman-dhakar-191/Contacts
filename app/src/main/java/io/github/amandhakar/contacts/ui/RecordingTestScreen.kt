@@ -130,18 +130,25 @@ fun ProbeControls(hasCall: Boolean) {
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Spacer(Modifier.height(12.dp))
-    val a11y = remember { mutableStateOf(AccessibilityHelper.isEnabled(ctx)) }
-    LaunchedEffect(running) { a11y.value = AccessibilityHelper.isEnabled(ctx) }
+    val a11y = remember { mutableStateOf(AccessibilityHelper.state(ctx)) }
+    LaunchedEffect(running) { a11y.value = AccessibilityHelper.state(ctx) }
     androidx.compose.material3.Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
-            Text("Accessibility helper: " + if (a11y.value) "ON" else "off", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Accessibility helper: " + when (a11y.value) {
+                    "on" -> "ON"
+                    "on but not running" -> "on, but Android stopped it. Turn it off and on."
+                    else -> a11y.value
+                },
+                style = MaterialTheme.typography.titleSmall,
+            )
             Text(
                 "Some phones allow more recording inputs when an accessibility service is on. This one does nothing and does not read " +
                     "the screen. Turn it on in Android settings, run the test again, and compare.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             TextButton(onClick = {
-                try { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (_: Exception) {}
+                AccessibilityHelper.openSettings(ctx)
             }) { Text("Open accessibility settings") }
         }
     }

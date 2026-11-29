@@ -154,6 +154,49 @@ object RecordingDiagnostics {
         return usable.filter { it != current } + usable.filter { it == current }
     }
 
+    /** Full passes through the inputs before giving up when every one stays completely silent (about a minute). */
+    const val MAX_SILENT_ROUNDS = 2
+
+    /** After a pass in which every input was silent: give up instead of going round again. [round] counts from 0. */
+    fun shouldGiveUp(round: Int): Boolean = round + 1 >= MAX_SILENT_ROUNDS
+
+    /** How the accessibility helper stands, for the log and the message: "off", "on" or "on but not running". */
+    fun helperState(enabled: Boolean?, running: Boolean): String = when (enabled) {
+        null -> "?"
+        false -> "off"
+        true -> if (running) "on" else "on but not running"
+    }
+
+    /** Android's ApplicationExitInfo reason codes, in words. */
+    fun exitReason(code: Int): String = when (code) {
+        1 -> "exited itself"; 2 -> "killed by a signal"; 3 -> "low memory"; 4 -> "crash"; 5 -> "native crash"
+        6 -> "not responding"; 7 -> "failed to start"; 8 -> "permission changed"; 9 -> "too much battery or CPU"
+        10 -> "stopped by the user or the phone"; 11 -> "user stopped"; 12 -> "another process died"; 13 -> "other"
+        14 -> "frozen"; 15 -> "app disabled or changed"; 16 -> "app updated"
+        else -> "unknown"
+    }
+
+    /** One past exit for the log: "11-29 10:12 :a11y crash (description)". [process] is "" for the main process. */
+    fun exitLine(timestampMs: Long, process: String, reason: Int, description: String?): String {
+        val time = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(timestampMs))
+        val proc = process.ifEmpty { "main" }
+        val desc = description?.take(60)?.let { " ($it)" } ?: ""
+        return "$time $proc ${exitReason(reason)}$desc"
+    }
+
+    /** Warning shown on the call screen when the helper is switched on but Android isn't running it. */
+    const val HELPER_DOWN_MESSAGE = "The Accessibility helper has stopped (Android shows it as \"Not working\"), so this call " +
+        "may record silence. Turn it off and on, then tap Record."
+
+    /** What to tell the user when every input stayed silent and recording stopped. */
+    fun blockedMessage(helper: String): String = "Android blocked every recording input on this call, so nothing was recorded. " +
+        when (helper) {
+            "on but not running" -> "The Accessibility helper has stopped (Android shows it as \"Not working\"): turn it off " +
+                "and on, then tap Record."
+            "off" -> "Turning on the Accessibility helper (Settings > Recording test) lets some phones record. Then tap Record."
+            else -> "Tap Record to try again. Details: Settings > Recording test > Recording log."
+        }
+
     // ---- What a recording holds (kept in its file name) ----
 
     /** Where the call sound went while recording. */

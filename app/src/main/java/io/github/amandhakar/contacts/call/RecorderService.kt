@@ -37,6 +37,8 @@ object RecorderState {
     /** Why recording started by itself ("unknown number", "auto-record list", "all calls"), or null when started by hand. */
     val reason = MutableStateFlow<String?>(null)
     val error = MutableStateFlow<String?>(null)
+    /** The Accessibility helper is switched on but Android stopped it: the call screen offers a button to its setting. */
+    val helperDown = MutableStateFlow(false)
     /** Shown once as a message, e.g. when a silent input was swapped for the next one. */
     val warning = MutableStateFlow<String?>(null)
 }
@@ -85,6 +87,17 @@ class RecorderService : Service() {
                     if (silencedNow) "${bad?.name} silenced by Android after ${elapsedMs / 1000.0} s, trying the next input"
                     else "${bad?.name} silent for ${elapsedMs / 1000} s (peak $peak), trying the next input",
                 )
+                if (queue.isEmpty() && RecordingDiagnostics.shouldGiveUp(round)) {
+                    // Every input stayed completely silent for a while: Android is blocking this call. Say so and stop.
+                    val helper = helperState(this@RecorderService)
+                    log("every input silent for ${round + 1} rounds, stopped; accessibility helper $helper; ${otherRecordings(this@RecorderService)}")
+                    Telemetry.event("recording_blocked", "helper" to helper, "route" to lastRoute?.key)
+                    discardCurrent()
+                    RecorderState.error.value = RecordingDiagnostics.blockedMessage(helper)
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                    return
+                }
                 if (queue.isEmpty()) {
                     // Every input was silent. Never settle on a silent one: go round again, starting on the best other input.
                     round++
@@ -305,6 +318,13 @@ class RecorderService : Service() {
             val app = ctx.applicationContext
             val trigger = RecorderState.reason.value ?: "tapped Record"
             RecordingLog.add(app, "start ($trigger): ${deviceInfo()}; ${appState(app)}")
+            logExits(app)
+            val helper = helperState(app)
+            RecorderState.helperDown.value = helper == "on but not running"
+            if (RecorderState.helperDown.value) {
+                RecordingLog.add(app, "accessibility helper is on but Android isn't running it (\"Not working\"): recording may be silenced")
+                Telemetry.event("recording_helper_down")
+            }
             if (!hasMicPermission(app)) {
                 // Starting the service without the permission would make Android refuse it and could crash the app.
                 RecordingLog.add(app, "not started: Microphone permission is off")
@@ -348,11 +368,34 @@ class RecorderService : Service() {
                 ActivityManager.RunningAppProcessInfo().also { ActivityManager.getMyMemoryState(it) }.importance
             } catch (_: Exception) { -1 }
             val mode = try { ctx.getSystemService(AudioManager::class.java).mode } catch (_: Exception) { -1 }
-            val a11y = try { AccessibilityHelper.isEnabled(ctx) } catch (_: Exception) { null }
             val route = AudioRoutes.recordingRoute(CallHub.audio.value)
             return "mic permission ${if (mic) "on" else "OFF"}, default phone app ${dialer ?: "?"}, " +
                 "importance $importance (100 = on screen), audio mode $mode (2 = in call), " +
-                "accessibility helper ${when (a11y) { true -> "on"; false -> "off"; null -> "?" }}, route ${route.key}"
+                "accessibility helper ${helperState(ctx)}, route ${route.key}; ${otherRecordings(ctx)}"
+        }
+
+        fun helperState(ctx: Context): String = AccessibilityHelper.state(ctx)
+
+        /** Logs why Android stopped the app's processes since the last time we looked: shows how the helper died. */
+        private fun logExits(app: Context) {
+            try {
+                val prefs = io.github.amandhakar.contacts.data.Prefs(app)
+                val since = prefs.lastExitLogged
+                val exits = AccessibilityHelper.recentExits(app, since)
+                prefs.lastExitLogged = System.currentTimeMillis()
+                if (exits.isNotEmpty()) RecordingLog.add(app, "app stopped since last check: " + exits.joinToString("; "))
+            } catch (_: Exception) {}
+        }
+
+        /** Other recordings Android reports right now (another app, or the phone itself, holding the microphone). */
+        fun otherRecordings(ctx: Context): String = try {
+            val list = ctx.getSystemService(AudioManager::class.java).activeRecordingConfigurations
+            if (list.isEmpty()) "no other recordings"
+            else "other recordings: " + list.joinToString { c ->
+                "source ${c.clientAudioSource}" + if (c.isClientSilenced) " (silenced)" else ""
+            }
+        } catch (_: Exception) {
+            "other recordings: ?"
         }
     }
 

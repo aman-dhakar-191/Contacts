@@ -88,6 +88,7 @@ fun CallScreen(onClose: () -> Unit) {
     val recWarning by RecorderState.warning.collectAsState()
     val recLabel by RecorderState.sourceLabel.collectAsState()
     val recReason by RecorderState.reason.collectAsState()
+    val helperDown by RecorderState.helperDown.collectAsState()
     val callerPrefs = remember(ctx) { io.github.amandhakar.contacts.data.Prefs(ctx) }
     val callerAccent = remember(callerPrefs) { io.github.amandhakar.contacts.ui.callerAccentColor(callerPrefs.callerAccentColor) }
     val roundedControls = callerPrefs.callerButtonStyle == "rounded"
@@ -191,6 +192,19 @@ fun CallScreen(onClose: () -> Unit) {
                     color = Color(0xFFFF8A80), fontSize = 14.sp, textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 24.dp).clickable { shownRecError = null },
                 )
+            }
+            if (helperDown) {
+                Spacer(Modifier.height(6.dp))
+                if (shownRecError == null) {
+                    Text(
+                        io.github.amandhakar.contacts.util.RecordingDiagnostics.HELPER_DOWN_MESSAGE,
+                        color = Color(0xFFFFCC80), fontSize = 14.sp, textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                    )
+                }
+                androidx.compose.material3.TextButton(onClick = { AccessibilityHelper.openSettings(ctx) }) {
+                    Text("Open Accessibility helper setting", color = Color(0xFFFFCC80))
+                }
             }
             if (other != null && primary != null) {
                 Spacer(Modifier.height(12.dp))

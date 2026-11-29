@@ -30,6 +30,11 @@ system-only permission. So the app finds out what your phone allows instead of g
 - **Silence check on every recording**: loudness is read every half second. If an input is completely silent for 6 seconds
   it is blocked, so the recorder switches to the next input; a recording that stays silent is deleted instead of kept.
   When Android says outright that it is silencing an input, the switch happens after about a second instead.
+  If every input stays silent for two full rounds (about a minute), recording stops and the call screen says why.
+- **Accessibility helper watch**: Android can keep the helper switched on but stop running it ("Not working. Tap for info."
+  in Settings), and then every input is silenced. The app now checks whether Android is really running it, says so on the
+  call screen with a button to the setting (turn it off and on), and logs why the app's processes were stopped. The helper
+  runs in its own small process so a crash elsewhere in the app doesn't take it down.
 - **Starts on the input that works**: the input that last recorded sound goes first, then the ones the recording test heard
   sound on; inputs the test found blocked or silent go last, even if picked in Settings.
 - **Each recording says what it captured**: "call audio", or "microphone (voice recognition), speaker on" and so on, with the
