@@ -38,6 +38,11 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("swipe_call_undo", true)
         set(v) = sp.edit().putBoolean("swipe_call_undo", v).apply()
 
+    /** How many seconds that Cancel bar waits before the call goes out. */
+    var swipeCallUndoSeconds: Int
+        get() = io.github.amandhakar.contacts.util.SwipeGestures.callUndoSeconds(sp.getInt("swipe_call_undo_seconds", 3))
+        set(v) = sp.edit().putInt("swipe_call_undo_seconds", io.github.amandhakar.contacts.util.SwipeGestures.callUndoSeconds(v)).apply()
+
     /** Optional caller-screen wallpaper and fallback avatar. Persisted document URIs are read-only. */
     var callerBackgroundUri: String?
         get() = sp.getString("caller_background_uri", null)

@@ -31,7 +31,6 @@ import io.github.amandhakar.contacts.data.SwipeAction
 import io.github.amandhakar.contacts.data.RecordingsRepo
 import io.github.amandhakar.contacts.call.Dialer
 import io.github.amandhakar.contacts.util.PhoneUtil
-import io.github.amandhakar.contacts.util.SwipeGestures
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
@@ -144,7 +143,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     /** A call started by a swipe, waiting out its undo window. */
-    data class PendingCall(val number: String, val name: String, val startedAt: Long)
+    data class PendingCall(val number: String, val name: String, val startedAt: Long, val waitMs: Long)
 
     var pendingCall by mutableStateOf<PendingCall?>(null)
         private set
@@ -158,14 +157,22 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         if (!on) cancelPendingCall()
     }
 
+    var swipeCallUndoSeconds by mutableStateOf(prefs.swipeCallUndoSeconds)
+        private set
+    fun updateSwipeCallUndoSeconds(seconds: Int) {
+        prefs.swipeCallUndoSeconds = seconds
+        swipeCallUndoSeconds = prefs.swipeCallUndoSeconds
+    }
+
     /** The Call swipe action: dials after a short Cancel window, or straight away when that is turned off. */
     fun callFromSwipe(ctx: Context, number: String, name: String) {
         if (number.isBlank()) return
         if (!swipeCallUndo) { Dialer.call(ctx, number); return }
         pendingCallJob?.cancel()
-        pendingCall = PendingCall(number, name, System.currentTimeMillis())
+        val waitMs = swipeCallUndoSeconds * 1000L
+        pendingCall = PendingCall(number, name, System.currentTimeMillis(), waitMs)
         pendingCallJob = viewModelScope.launch {
-            delay(SwipeGestures.CALL_UNDO_MS)
+            delay(waitMs)
             pendingCall = null
             Dialer.call(app, number)
         }

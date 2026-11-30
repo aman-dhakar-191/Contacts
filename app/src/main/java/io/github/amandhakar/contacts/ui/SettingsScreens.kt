@@ -293,12 +293,19 @@ fun SettingsScreen(vm: AppViewModel, requestPermissions: () -> Unit, requestDefa
                     },
                 )
                 InfoRow(
-                    null, "Undo before a swipe call",
-                    if (vm.swipeCallUndo) "A Cancel bar shows for ${io.github.amandhakar.contacts.util.SwipeGestures.CALL_UNDO_MS / 1000} seconds before a swipe places a call"
+                    null, "Calling countdown",
+                    if (vm.swipeCallUndo) "A Cancel bar counts down before a swipe places a call"
                     else "Off · a swipe calls straight away",
                     onClick = { vm.updateSwipeCallUndo(!vm.swipeCallUndo) },
                     trailing = { Switch(vm.swipeCallUndo, { vm.updateSwipeCallUndo(it) }) },
                 )
+                if (vm.swipeCallUndo) {
+                    InfoRow(
+                        null, "Countdown length",
+                        "How long the Cancel bar waits before calling",
+                        trailing = { CountdownPicker(vm.swipeCallUndoSeconds) { vm.updateSwipeCallUndoSeconds(it) } },
+                    )
+                }
             }
 
             SectionLabel("Identifier")
@@ -408,6 +415,22 @@ private fun SwipeActionPicker(value: SwipeAction, onChange: (SwipeAction) -> Uni
                 DropdownMenuItem(
                     text = { Text(action.label) },
                     onClick = { expanded = false; onChange(action) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CountdownPicker(seconds: Int, onChange: (Int) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { expanded = true }) { Text("$seconds s") }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            io.github.amandhakar.contacts.util.SwipeGestures.CALL_UNDO_CHOICES_S.forEach { s ->
+                DropdownMenuItem(
+                    text = { Text(if (s == 1) "1 second" else "$s seconds") },
+                    onClick = { expanded = false; onChange(s) },
                 )
             }
         }
