@@ -81,4 +81,12 @@ class SwipeGesturesTest {
         assertEquals(300f, SwipeGestures.threshold(1000f, 5), 0.01f)
         assertEquals(900f, SwipeGestures.threshold(1000f, 100), 0.01f)
     }
+
+    @Test fun callCountdownKeepsToTheOfferedLengths() {
+        assertEquals(5, SwipeGestures.callUndoSeconds(5))
+        assertEquals(10, SwipeGestures.callUndoSeconds(10))
+        assertEquals(3, SwipeGestures.callUndoSeconds(0))
+        assertEquals(3, SwipeGestures.callUndoSeconds(7))
+        assertEquals(3, SwipeGestures.callUndoSeconds(60))
+    }
 }

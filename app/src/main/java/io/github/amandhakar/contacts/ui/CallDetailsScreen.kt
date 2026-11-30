@@ -59,7 +59,6 @@ import io.github.amandhakar.contacts.AppViewModel
 import io.github.amandhakar.contacts.Screen
 import io.github.amandhakar.contacts.call.Dialer
 import io.github.amandhakar.contacts.util.PhoneUtil
-import io.github.amandhakar.contacts.util.SwipeGestures
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
@@ -195,7 +194,7 @@ private fun QuickAction(icon: ImageVector, label: String, enabled: Boolean = tru
 @Composable
 fun PendingCallBar(vm: AppViewModel, pending: AppViewModel.PendingCall, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
-    val total = SwipeGestures.CALL_UNDO_MS
+    val total = pending.waitMs
     val remaining = remember(pending) { Animatable(1f) }
     LaunchedEffect(pending) {
         val elapsed = (System.currentTimeMillis() - pending.startedAt).coerceIn(0L, total)

@@ -17,8 +17,15 @@ object SwipeGestures {
     /** How far the row still moves past the threshold, as a share of the finger's travel (feels like a soft stop). */
     const val PAST_THRESHOLD_RESISTANCE = 0.3f
 
-    /** Time a swipe call waits before dialling, so an accidental swipe can be cancelled. */
+    /** Default time a swipe call waits before dialling, so an accidental swipe can be cancelled. */
     const val CALL_UNDO_MS = 3000L
+
+    /** Wait lengths offered in Settings, in seconds. */
+    val CALL_UNDO_CHOICES_S = listOf(1, 2, 3, 5, 8, 10)
+
+    /** The saved wait in seconds, kept to a choice Settings offers (anything else falls back to the default). */
+    fun callUndoSeconds(saved: Int): Int =
+        if (saved in CALL_UNDO_CHOICES_S) saved else (CALL_UNDO_MS / 1000).toInt()
 
     /**
      * True when a touch that went down at ([x], [y]) is inside an area the system uses for its own
