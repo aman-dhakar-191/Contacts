@@ -35,6 +35,13 @@ system-only permission. So the app finds out what your phone allows instead of g
   in Settings), and then every input is silenced. The app now checks whether Android is really running it, says so on the
   call screen with a button to the setting (turn it off and on), and logs why the app's processes were stopped. The helper
   runs in its own small process so a crash elsewhere in the app doesn't take it down.
+- **Helper self-repair**: Android stops the helper on every app update and some phones leave it "Not working". After an update
+  the app checks a few seconds later and either switches it off and on itself or posts a notification asking you to. Doing it
+  itself needs a one-time grant from a computer:
+  `adb shell pm grant io.github.amandhakar.contacts android.permission.WRITE_SECURE_SETTINGS`. The app uses it only to
+  switch its own helper off and on.
+- **Headsets**: with Bluetooth or wired earphones the other side's voice only goes to the headset, so the app can record
+  only your voice there. The call screen says so while recording.
 - **Starts on the input that works**: the input that last recorded sound goes first, then the ones the recording test heard
   sound on; inputs the test found blocked or silent go last, even if picked in Settings.
 - **Each recording says what it captured**: "call audio", or "microphone (voice recognition), speaker on" and so on, with the

@@ -150,6 +150,13 @@ fun ProbeControls(hasCall: Boolean) {
             TextButton(onClick = {
                 AccessibilityHelper.openSettings(ctx)
             }) { Text("Open accessibility settings") }
+            val repair = remember(running) { AccessibilityHelper.canRepair(ctx) }
+            Text(
+                if (repair) "Self-repair: on. If Android stops the helper (\"Not working\"), the app switches it off and on by itself."
+                else "Self-repair: off. Android stops the helper after each app update; to let the app restart it by itself, run " +
+                    "this once from a computer with USB debugging:\n" + AccessibilityHelper.GRANT_COMMAND,
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
     Spacer(Modifier.height(12.dp))

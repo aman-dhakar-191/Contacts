@@ -185,6 +185,14 @@ fun CallScreen(onClose: () -> Unit) {
                     )
                 }
             }
+            if (recording && io.github.amandhakar.contacts.util.RecordingDiagnostics.isHeadset(AudioRoutes.recordingRoute(audio))) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    io.github.amandhakar.contacts.util.RecordingDiagnostics.HEADSET_MESSAGE,
+                    color = Color(0xFFFFCC80), fontSize = 14.sp, textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                )
+            }
             shownRecError?.let { msg ->
                 Spacer(Modifier.height(6.dp))
                 Text(

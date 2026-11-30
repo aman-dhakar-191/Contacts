@@ -29,6 +29,9 @@
     <!-- Usage access (granted by the user in Android settings): tells whether the home screen or another app is in front
          when a call rings, so the full call screen opens only when it won't cover another app. -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+    <!-- Only granted by hand from a computer (adb). Lets the app switch its own Accessibility helper off and on when Android
+         has stopped it; nothing else. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
 
     <queries>
         <intent><action android:name="android.intent.action.SENDTO" /><data android:scheme="smsto" /></intent>
@@ -98,6 +101,12 @@
             android:foregroundServiceType="microphone" />
 
         <receiver android:name=".call.CallActionReceiver" android:exported="false" />
+        <!-- After an update: restarts the Accessibility helper if Android left it "Not working". -->
+        <receiver android:name=".call.HelperUpdateReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Off until you turn it on in Android settings. Does nothing; used by the recording test. Own process so an app crash
              does not stop it (Android then shows it as "Not working" until it is switched off and on). -->

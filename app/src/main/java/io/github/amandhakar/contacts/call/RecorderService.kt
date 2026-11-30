@@ -319,7 +319,8 @@ class RecorderService : Service() {
             val trigger = RecorderState.reason.value ?: "tapped Record"
             RecordingLog.add(app, "start ($trigger): ${deviceInfo()}; ${appState(app)}")
             logExits(app)
-            val helper = helperState(app)
+            val repaired = AccessibilityHelper.repairIfStopped(app, "found when recording started")
+            val helper = if (repaired) "on" else helperState(app)
             RecorderState.helperDown.value = helper == "on but not running"
             if (RecorderState.helperDown.value) {
                 RecordingLog.add(app, "accessibility helper is on but Android isn't running it (\"Not working\"): recording may be silenced")

@@ -167,6 +167,21 @@ object RecordingDiagnostics {
         true -> if (running) "on" else "on but not running"
     }
 
+    /** The enabled-services setting (":"-separated components) without [me]; other apps' services stay as they were. */
+    fun withoutService(setting: String?, me: String): String =
+        (setting ?: "").split(':').filter { it.isNotBlank() && !it.equals(me, ignoreCase = true) }.joinToString(":")
+
+    /** The enabled-services setting with [me] added once at the end. */
+    fun withService(setting: String?, me: String): String =
+        (withoutService(setting, me).split(':').filter { it.isNotBlank() } + me).joinToString(":")
+
+    /** Shown on the call screen while recording through a headset: the other side can't be reached there. */
+    const val HEADSET_MESSAGE = "Headset in use: Android only lets the app record your voice. Switch to Phone or Speaker " +
+        "to record both sides."
+
+    /** Recording through a headset or Bluetooth, where only the user's own microphone is available. */
+    fun isHeadset(route: Route): Boolean = route == Route.BLUETOOTH || route == Route.WIRED
+
     /** Android's ApplicationExitInfo reason codes, in words. */
     fun exitReason(code: Int): String = when (code) {
         1 -> "exited itself"; 2 -> "killed by a signal"; 3 -> "low memory"; 4 -> "crash"; 5 -> "native crash"

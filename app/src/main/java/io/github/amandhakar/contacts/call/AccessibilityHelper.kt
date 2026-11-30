@@ -38,6 +38,42 @@ class AccessibilityHelper : AccessibilityService() {
                 .any { it.resolveInfo?.serviceInfo?.let { s -> s.packageName == ctx.packageName && s.name == AccessibilityHelper::class.java.name } == true }
         } catch (_: Exception) { false }
 
+        /**
+         * Whether the app may switch the helper off and on itself. Needs WRITE_SECURE_SETTINGS, which only a computer can
+         * grant: [GRANT_COMMAND].
+         */
+        fun canRepair(ctx: Context): Boolean =
+            ctx.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+        const val GRANT_COMMAND = "adb shell pm grant io.github.amandhakar.contacts android.permission.WRITE_SECURE_SETTINGS"
+
+        /**
+         * If the helper is switched on but Android isn't running it ("Not working", e.g. after an app update), switches it off
+         * and on again, the same as doing it by hand in Settings. Only possible after [GRANT_COMMAND]. Returns true when it
+         * did. Other apps' accessibility services are left as they were.
+         */
+        fun repairIfStopped(ctx: Context, why: String): Boolean {
+            val app = ctx.applicationContext
+            if (!canRepair(app) || isConnected(app) || !isEnabled(app)) return false
+            val me = ComponentName(app, AccessibilityHelper::class.java).flattenToString()
+            val key = Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            return try {
+                val cr = app.contentResolver
+                Settings.Secure.putString(cr, key, RecordingDiagnostics.withoutService(Settings.Secure.getString(cr, key), me))
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    try {
+                        Settings.Secure.putString(cr, key, RecordingDiagnostics.withService(Settings.Secure.getString(cr, key), me))
+                        Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+                    } catch (_: Exception) {}
+                }, 700)
+                RecordingLog.add(app, "accessibility helper had stopped ($why); switched it off and on")
+                true
+            } catch (e: Exception) {
+                RecordingLog.add(app, "accessibility helper had stopped ($why); couldn't restart it: ${e.javaClass.simpleName}")
+                false
+            }
+        }
+
         /** "off", "on", "on but not running" or "?". */
         fun state(ctx: Context): String = RecordingDiagnostics.helperState(
             try { isEnabled(ctx) } catch (_: Exception) { null }, isConnected(ctx),

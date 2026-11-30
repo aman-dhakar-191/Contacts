@@ -226,4 +226,20 @@ class RecordingDiagnosticsTest {
         assertTrue(RecordingDiagnostics.exitLine(0L, "", 3, "lmk").endsWith(" main low memory (lmk)"))
         assertEquals("unknown", RecordingDiagnostics.exitReason(99))
     }
+
+    @Test fun helperToggleKeepsOtherServices() {
+        val me = "io.github.amandhakar.contacts/io.github.amandhakar.contacts.call.AccessibilityHelper"
+        val other = "com.other/com.other.Svc"
+        assertEquals(other, RecordingDiagnostics.withoutService("$other:$me", me))
+        assertEquals("", RecordingDiagnostics.withoutService(null, me))
+        assertEquals("$other:$me", RecordingDiagnostics.withService("$me:$other", me))
+        assertEquals(me, RecordingDiagnostics.withService("", me))
+    }
+
+    @Test fun headsetRoutesOnlyHaveYourVoice() {
+        assertTrue(RecordingDiagnostics.isHeadset(Route.BLUETOOTH))
+        assertTrue(RecordingDiagnostics.isHeadset(Route.WIRED))
+        assertFalse(RecordingDiagnostics.isHeadset(Route.EARPIECE))
+        assertFalse(RecordingDiagnostics.isHeadset(Route.SPEAKER))
+    }
 }
