@@ -11,5 +11,6 @@ class ContactsApp : Application() {
         Notifications.createChannels(this)
         io.github.amandhakar.contacts.call.AudioRoutes.showNames = io.github.amandhakar.contacts.data.Prefs(this).bluetoothNames
         io.github.amandhakar.contacts.util.Telemetry.init(this)
+        io.github.amandhakar.contacts.call.AccessibilityHelper.repairIfStopped(this, "found when the app started")
     }
 }
