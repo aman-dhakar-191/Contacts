@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -201,29 +203,39 @@ fun PendingCallBar(vm: AppViewModel, pending: AppViewModel.PendingCall, modifier
         remaining.animateTo(0f, tween((total - elapsed).toInt().coerceAtLeast(1), easing = LinearEasing))
     }
     val seconds = ceil(remaining.value * total / 1000f).toInt().coerceAtLeast(1)
-    val accent = MaterialTheme.colorScheme.inversePrimary
+    // Same look as the rest of the app: raised dark surface, green accent, tonal pill like the selected tab.
+    val scheme = MaterialTheme.colorScheme
+    val accent = scheme.primary
     Surface(
         modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.inverseSurface,
-        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        color = scheme.surfaceContainerHigh,
+        contentColor = scheme.onSurface,
+        border = BorderStroke(1.dp, scheme.outlineVariant),
         shadowElevation = 6.dp,
     ) {
         Column {
-            Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Call, null, Modifier.size(20.dp), tint = accent)
+            Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(36.dp).clip(CircleShape).background(scheme.primaryContainer), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Call, null, Modifier.size(18.dp), tint = scheme.onPrimaryContainer)
+                }
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(pending.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("Calling in $seconds s", style = MaterialTheme.typography.bodySmall)
+                    Text("Calling in $seconds s", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                 }
                 TextButton(onClick = { vm.cancelPendingCall() }, colors = ButtonDefaults.textButtonColors(contentColor = accent)) { Text("Cancel") }
-                TextButton(onClick = { vm.callPendingNow(ctx) }, colors = ButtonDefaults.textButtonColors(contentColor = accent)) { Text("Call now") }
+                FilledTonalButton(
+                    onClick = { vm.callPendingNow(ctx) },
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = scheme.secondaryContainer, contentColor = scheme.onSecondaryContainer),
+                ) { Text("Call now") }
             }
             LinearProgressIndicator(
                 progress = { remaining.value },
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp).height(3.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp).height(3.dp),
                 color = accent,
-                trackColor = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.2f),
+                trackColor = scheme.surfaceVariant,
+                gapSize = 0.dp,
+                drawStopIndicator = {},
             )
         }
     }
