@@ -3,7 +3,8 @@ name: Release
 # Two ways to release:
 #   1. Push a tag:  git tag v0.1.0 && git push origin v0.1.0
 #   2. Actions -> Release -> Run workflow (on main), pick patch / minor / major.
-# Either builds a signed APK and publishes it as a GitHub release, which the private app store reads.
+# Either builds the signed GitHub-build APK and publishes it as a GitHub release, which the private app store reads.
+# The Indus / Play build is made from a release by the Store release workflow.
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
@@ -61,7 +62,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Unit tests
-        run: ./gradlew --no-daemon testDebugUnitTest
+        run: ./gradlew --no-daemon testGithubDebugUnitTest
 
       - name: Build signed APK
         run: |
@@ -72,12 +73,12 @@ jobs:
           else
             echo "::warning::No signing secrets set: using the committed experimental key (see README)."
           fi
-          ./gradlew --no-daemon assembleRelease \
+          ./gradlew --no-daemon assembleGithubRelease \
             -PversionName="${{ steps.version.outputs.version }}" \
             -PversionCode="${{ steps.version.outputs.code }}"
           rm -f "$RUNNER_TEMP/release.jks"
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/contacts-${{ steps.version.outputs.version }}.apk"
+          cp app/build/outputs/apk/github/release/app-github-release.apk "dist/contacts-${{ steps.version.outputs.version }}.apk"
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2

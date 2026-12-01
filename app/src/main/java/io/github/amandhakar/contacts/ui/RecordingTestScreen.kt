@@ -153,6 +153,7 @@ fun ProbeControls(hasCall: Boolean) {
             val repair = remember(running) { AccessibilityHelper.canRepair(ctx) }
             Text(
                 if (repair) "Self-repair: on. If Android stops the helper (\"Not working\"), the app switches it off and on by itself."
+                else if (!AccessibilityHelper.SELF_REPAIR_BUILD) "Self-repair isn't in this version. If Android stops the helper (\"Not working\"), turn it off and on in Android settings."
                 else "Self-repair: off. Android stops the helper after each app update; to let the app restart it by itself, run " +
                     "this once from a computer with USB debugging:\n" + AccessibilityHelper.GRANT_COMMAND,
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
