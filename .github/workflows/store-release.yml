@@ -1,0 +1,178 @@
+name: Store release
+
+# Actions -> Store release -> Run workflow. Copied from Passkey Vault's.
+# Builds the "store" build (Indus Appstore, Google Play) from an existing GitHub release tag, so the
+# store version is always the same code as a released GitHub version:
+#   - contacts-store-<version>.apk  for Indus Appstore / stores that take APKs
+#   - contacts-store-<version>.aab  for Google Play (and Indus if it takes bundles)
+# Both are signed with the same key as the GitHub releases and keep its versionCode. They are kept
+# as a download for 30 days; upload them in the store's developer console. Nothing is published
+# to GitHub releases, so the private app store never sees these.
+# With "Upload to Indus Appstore" ticked, the APK is also sent to Indus as an update (the app must
+# already be published there once, by hand). That upload runs in its own job, so the Indus token
+# never shares a machine with the build.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Released version to build, e.g. 0.5.0 (empty = latest release)"
+        required: false
+      upload_to_indus:
+        description: "Upload the APK to Indus Appstore as an update (needs the INDUS_APP_STORE_API_TOKEN secret)"
+        type: boolean
+        default: false
+      release_notes:
+        description: "What's new, shown on Indus (plain text)"
+        required: false
+        default: "Bug fixes and improvements."
+
+permissions:
+  contents: read
+
+jobs:
+  store:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Resolve version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          if [ -n "$INPUT_VERSION" ]; then
+            V="${INPUT_VERSION#v}"
+          else
+            V=$(git ls-remote --tags --refs "$REPO_URL" 'v*' | sed 's#.*refs/tags/v##' \
+              | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          fi
+          if ! [[ "$V" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]]; then
+            echo "::error::Version must look like 1.2.3, got '$V'"; exit 1
+          fi
+          if ! git ls-remote --exit-code --tags "$REPO_URL" "refs/tags/v$V" > /dev/null; then
+            echo "::error::v$V has not been released. Run the Release workflow first, then build that version for the stores."
+            exit 1
+          fi
+          # Same versionCode as the GitHub release of this version (see scripts/next-version.sh and release.yml).
+          CODE=$(( 10#${BASH_REMATCH[1]} * 1000000 + 10#${BASH_REMATCH[2]} * 1000 + 10#${BASH_REMATCH[3]} ))
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: v${{ steps.version.outputs.version }}
+
+      - name: Check this version has a store build
+        run: |
+          if ! grep -q 'create("store")' app/build.gradle.kts; then
+            echo "::error::v${{ steps.version.outputs.version }} is older than the store build; release a newer version first."
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true # signed builds never use a cache an earlier run could have poisoned
+
+      - name: Test and build store APK + bundle
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          VERSION: ${{ steps.version.outputs.version }}
+          CODE: ${{ steps.version.outputs.code }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            # No fallback to the committed experimental key: a store build must carry the release key.
+            echo "::error::Add the KEYSTORE_* secrets first. See README."; exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          export KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
+          ./gradlew --no-daemon :app:testStoreDebugUnitTest :app:bundleStoreRelease :app:assembleStoreRelease \
+            -PversionName="$VERSION" -PversionCode="$CODE"
+          rm "$RUNNER_TEMP/release.jks"
+
+      - name: Collect, verify and summarise
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/store/release/app-store-release.apk "out/contacts-store-$VERSION.apk"
+          cp app/build/outputs/bundle/storeRelease/app-store-release.aab "out/contacts-store-$VERSION.aab"
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$BT/apksigner" verify --verbose --print-certs "out/contacts-store-$VERSION.apk" | tee out/apk-certificate.txt
+          # Stores check the v3 signature block (it carries the signing-key lineage).
+          grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" out/apk-certificate.txt \
+            || { echo "::error::APK is not signed with APK Signature Scheme v3"; exit 1; }
+          jarsigner -verify "out/contacts-store-$VERSION.aab" > /dev/null
+          scripts/check-store-build.sh "out/contacts-store-$VERSION.apk"
+          (cd out && sha256sum *.aab *.apk > SHA256SUMS.txt)
+          {
+            echo "## Store build v$VERSION"
+            echo "- \`contacts-store-$VERSION.apk\`: upload to **Indus Appstore** / stores that take APKs"
+            echo "- \`contacts-store-$VERSION.aab\`: upload to **Google Play Console**"
+            echo "- Signed with the same key as the GitHub releases; no self-repair of the accessibility helper."
+            echo ""
+            echo "Download the \`store-v$VERSION\` artifact below (kept 30 days)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: store-v${{ steps.version.outputs.version }}
+          path: out/
+          retention-days: 30
+          if-no-files-found: error
+
+  indus:
+    if: inputs.upload_to_indus
+    needs: store
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: indus-appstore
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: store-v${{ needs.store.outputs.version }}
+          path: out
+
+      - name: Upload APK to Indus Appstore
+        env:
+          INDUS_TOKEN: ${{ secrets.INDUS_APP_STORE_API_TOKEN }}
+          VERSION: ${{ needs.store.outputs.version }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+          PACKAGE: io.github.amandhakar.contacts
+        run: |
+          if [ -z "$INDUS_TOKEN" ]; then
+            echo "::error::INDUS_APP_STORE_API_TOKEN secret is missing. Create a token in the Indus developer console (Tools & Resources) and add it as a secret."
+            exit 1
+          fi
+          # The console's copy button copies the whole header ("Authorization: O-Bearer <token>").
+          INDUS_TOKEN=$(printf '%s' "$INDUS_TOKEN" | tr -d '[:space:]')
+          INDUS_TOKEN="${INDUS_TOKEN#Authorization:}"
+          INDUS_TOKEN="${INDUS_TOKEN#O-Bearer}"
+          APK="out/contacts-store-$VERSION.apk"
+          (cd out && sha256sum -c SHA256SUMS.txt --ignore-missing)
+          STATUS=$(curl -sS --retry 2 --max-time 600 -o response.txt -w '%{http_code}' \
+            -H "Authorization: O-Bearer $INDUS_TOKEN" \
+            -F "file=@$APK" \
+            --form-string "releaseNotes=$RELEASE_NOTES" \
+            "https://developer-api.indusappstore.com/devtools/apk/upgrade/$PACKAGE")
+          if [ "$STATUS" -ge 200 ] && [ "$STATUS" -lt 300 ]; then
+            echo "## Indus Appstore: v$VERSION uploaded" >> "$GITHUB_STEP_SUMMARY"
+            echo "Check its review status in the Indus developer console." >> "$GITHUB_STEP_SUMMARY"
+          else
+            case "$STATUS" in
+              401|403) echo "::error::Indus Appstore rejected the API token (HTTP $STATUS). The app must also be live on Indus already." ;;
+              *) echo "::error::Indus Appstore upload failed (HTTP $STATUS)" ;;
+            esac
+            head -c 2000 response.txt; echo
+            exit 1
+          fi

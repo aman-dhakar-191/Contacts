@@ -42,8 +42,11 @@ class AccessibilityHelper : AccessibilityService() {
          * Whether the app may switch the helper off and on itself. Needs WRITE_SECURE_SETTINGS, which only a computer can
          * grant: [GRANT_COMMAND].
          */
-        fun canRepair(ctx: Context): Boolean =
+        fun canRepair(ctx: Context): Boolean = SELF_REPAIR_BUILD &&
             ctx.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+        /** False in the store build (Indus, Play), which doesn't declare WRITE_SECURE_SETTINGS. */
+        val SELF_REPAIR_BUILD: Boolean = io.github.amandhakar.contacts.BuildConfig.SELF_REPAIR
 
         const val GRANT_COMMAND = "adb shell pm grant io.github.amandhakar.contacts android.permission.WRITE_SECURE_SETTINGS"
 

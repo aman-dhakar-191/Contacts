@@ -20,13 +20,15 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
       - name: Unit tests
-        run: ./gradlew --no-daemon testDebugUnitTest
+        run: ./gradlew --no-daemon testGithubDebugUnitTest testStoreDebugUnitTest
       - name: Release lint (the release build fails on these, the debug build does not)
-        run: ./gradlew --no-daemon lintVitalRelease
-      - name: Build debug APK
+        run: ./gradlew --no-daemon lintVitalGithubRelease lintVitalStoreRelease
+      - name: Build debug APKs
         run: ./gradlew --no-daemon assembleDebug
+      - name: Check the store build has no GitHub-only permissions
+        run: scripts/check-store-build.sh app/build/outputs/apk/store/debug/app-store-debug.apk --github app/build/outputs/apk/github/debug/app-github-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: contacts-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/*/debug/*.apk
           retention-days: 14
