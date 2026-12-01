@@ -5,6 +5,18 @@ Experimental pre-release, installed from the private app store (`aman-dhakar-191
 
 Package `io.github.amandhakar.contacts`, minSdk 29 (Android 10), Kotlin + Jetpack Compose.
 
+![Recents with call categories, the in-call screen while recording, and the call identifier rules](docs/images/screens.jpg)
+
+<p align="center">
+  <img src="docs/images/swipe-to-answer.gif" alt="Swipe up to answer on the incoming-call screen" width="240">
+</p>
+
+The pictures are drawn from the app's Compose code (colours, layout, labels), not taken on a
+phone; names and numbers in them are made up.
+
+For the full product overview (who it's for, every feature, architecture, permissions and
+privacy, known limits) see **[PRODUCT.md](PRODUCT.md)**.
+
 ## What it does
 
 - **Contacts** use the phone's own contacts database (so Google contacts that are synced to the phone
