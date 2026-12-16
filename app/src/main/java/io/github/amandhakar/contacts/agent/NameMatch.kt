@@ -22,7 +22,7 @@ object NameMatch {
     private fun tokens(s: String) = normalize(s).split(' ').filter { it.isNotEmpty() }
 
     /**
-     * A rough sound-alike key: vowels become one "a", h after a consonant and repeated letters drop,
+     * A rough sound-alike key: vowels become one "a", h after the first letter and repeated letters drop,
      * so nandini, nandani and nandinee share "nandana", and maasum, masum and maasoom share "masam".
      */
     fun soundKey(word: String): String {
@@ -37,7 +37,8 @@ object NameMatch {
                 'c' -> 'k'
                 else -> raw
             }
-            if (c == 'h' && i > 0 && prev != 'a') continue
+            // h is mostly silent inside a name (John/Jon, Rahul/Raul, Abhishek/Abishek).
+            if (c == 'h' && i > 0) continue
             if (c == prev) continue
             sb.append(c); prev = c
         }
