@@ -214,9 +214,9 @@ fun SettingsScreen(vm: AppViewModel, requestPermissions: () -> Unit, requestDefa
                     },
                 )
                 InfoRow(
-                    Icons.Filled.Security, "Agent apps you allowed",
-                    "See or remove them",
-                    onClick = { io.github.amandhakar.agenttools.AgentTools.openAccessSettings(ctx) },
+                    Icons.Filled.Security, "Agent apps and activity",
+                    "Which agent apps may use Contacts, and every call they made, with their reason",
+                    onClick = { vm.push(Screen.AgentAccess) },
                 )
             }
 
