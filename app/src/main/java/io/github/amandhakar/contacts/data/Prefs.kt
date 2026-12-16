@@ -94,6 +94,11 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("agent_tools", false)
         set(v) = sp.edit().putBoolean("agent_tools", v).apply()
 
+    /** Keeps missed calls in an inbox that allowed agent apps can read (Agent Tools SDK events). Off by default. */
+    var agentEvents: Boolean
+        get() = sp.getBoolean("agent_events", false)
+        set(v) = sp.edit().putBoolean("agent_events", v).apply()
+
     var autoRecord: Boolean
         get() = sp.getBoolean("auto_record", false)
         set(v) = sp.edit().putBoolean("auto_record", v).apply()

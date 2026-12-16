@@ -132,6 +132,7 @@ class CallService : InCallService() {
         if (info != null && info.incoming && !wasAnswered && cause == DisconnectCause.MISSED) {
             Telemetry.event("call_missed")
             Notifications.missed(this, info.number, info.name, info.nameFromCallerId)
+            io.github.amandhakar.contacts.agent.ContactsAgentTools.recordMissedCall(applicationContext, info.number, info.name, info.nameFromCallerId)
         }
         if (CallHub.calls.value.isEmpty()) RecorderService.stop(this)
     }

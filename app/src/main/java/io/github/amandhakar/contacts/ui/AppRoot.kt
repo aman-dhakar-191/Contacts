@@ -71,6 +71,7 @@ fun AppRoot(vm: AppViewModel, requestPermissions: () -> Unit, requestDefaultDial
         Screen.CallInfo -> "call_info"
         Screen.RecordList -> "autorecord_list"
         Screen.Accounts -> "accounts"
+        Screen.AgentAccess -> "agent_access"
         Screen.Identifier -> "identifier"
         is Screen.IdentifierRule -> "identifier_rule"
         Screen.IdentifierLog -> "identifier_log"
@@ -106,6 +107,7 @@ fun AppRoot(vm: AppViewModel, requestPermissions: () -> Unit, requestDefaultDial
                     Screen.CallInfo -> CallInfoScreen(vm)
                     Screen.RecordList -> RecordListScreen(vm)
                     Screen.Accounts -> AccountsScreen(vm)
+                    Screen.AgentAccess -> AgentAccessScreen(vm)
                     Screen.Identifier -> IdentifierScreen(vm)
                     is Screen.IdentifierRule -> RuleEditScreen(vm, top.id)
                     Screen.IdentifierLog -> IdentifierLogScreen(vm)
