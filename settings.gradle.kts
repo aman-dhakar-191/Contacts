@@ -10,9 +10,11 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        // Agent Tools SDK, built from github.com/aman-dhakar-191/AgentBridge
-        maven("https://jitpack.io") {
-            content { includeGroupByRegex("com\\.github\\.aman-dhakar-191.*") }
+        // Agent Tools SDK: the .aar attached to each github.com/aman-dhakar-191/AgentBridge release
+        ivy("https://github.com/aman-dhakar-191/AgentBridge/releases/download/") {
+            patternLayout { artifact("v[revision]/[artifact]-[revision].[ext]") }
+            metadataSources { artifact() }
+            content { includeGroup("aman-dhakar-191") }
         }
     }
 }
