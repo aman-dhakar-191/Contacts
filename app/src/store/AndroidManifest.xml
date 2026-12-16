@@ -4,4 +4,6 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!-- No self-repair of the accessibility helper: the store build never changes Android's settings itself. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:node="remove" />
+    <!-- No direct texting for agents: store rules limit SMS permissions, so an agent's text opens Messages instead. -->
+    <uses-permission android:name="android.permission.SEND_SMS" tools:node="remove" />
 </manifest>

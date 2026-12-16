@@ -198,7 +198,7 @@ fun SettingsScreen(vm: AppViewModel, requestPermissions: () -> Unit, requestDefa
                 var agentTools by remember { mutableStateOf(vm.prefs.agentTools) }
                 InfoRow(
                     Icons.Filled.Science, "Let AI agent apps use Contacts",
-                    "Agent apps such as Agent Bridge can search contacts and recent calls. Each one asks you once in a notification. Calls and contact changes ask for your tap unless you turn that off below.",
+                    "Agent apps such as Agent Bridge can search contacts and recent calls. Each one asks you once in a notification. Calls and contact changes ask for your tap unless you turn that off below. Texts and blocking a number don't ask here.",
                     trailing = { Switch(agentTools, { agentTools = it; vm.prefs.agentTools = it }) },
                 )
                 var agentEvents by remember { mutableStateOf(vm.prefs.agentEvents) }
@@ -232,6 +232,22 @@ fun SettingsScreen(vm: AppViewModel, requestPermissions: () -> Unit, requestDefa
                             io.github.amandhakar.agenttools.AgentConfirmations.set(ctx, "edit_contact", it)
                         })
                     },
+                )
+                var smsAllowed by remember {
+                    mutableStateOf(ctx.checkSelfPermission(android.Manifest.permission.SEND_SMS) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+                }
+                val smsLauncher = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { smsAllowed = it }
+                val smsDeclared = remember {
+                    runCatching {
+                        ctx.packageManager.getPackageInfo(ctx.packageName, android.content.pm.PackageManager.GET_PERMISSIONS)
+                            .requestedPermissions?.contains(android.Manifest.permission.SEND_SMS) == true
+                    }.getOrDefault(false)
+                }
+                if (smsDeclared) InfoRow(
+                    Icons.Filled.Security, "Allow texting",
+                    if (smsAllowed) "Agents can send texts from this phone right away, without asking here. Remove it in Android's app settings."
+                    else "Off: an agent's text shows as a notification that opens your messages with it ready to send.",
+                    onClick = if (smsAllowed) null else { { smsLauncher.launch(android.Manifest.permission.SEND_SMS) } },
                 )
                 var fullScreen by remember { mutableStateOf(vm.prefs.agentCallFullScreen) }
                 InfoRow(

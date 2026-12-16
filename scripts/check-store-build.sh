@@ -6,7 +6,7 @@
 # Usage: scripts/check-store-build.sh <store .apk> [--github <github .apk>]
 set -euo pipefail
 
-GITHUB_ONLY_PERMISSIONS=(android.permission.WRITE_SECURE_SETTINGS)
+GITHUB_ONLY_PERMISSIONS=(android.permission.WRITE_SECURE_SETTINGS android.permission.SEND_SMS)
 BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
 
 store=""; github=""
