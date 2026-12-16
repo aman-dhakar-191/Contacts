@@ -193,6 +193,21 @@ fun SettingsScreen(vm: AppViewModel, requestPermissions: () -> Unit, requestDefa
                 }
             }
 
+            SectionLabel("AI agents")
+            GroupCard {
+                var agentTools by remember { mutableStateOf(vm.prefs.agentTools) }
+                InfoRow(
+                    Icons.Filled.Science, "Let AI agent apps use Contacts",
+                    "Agent apps such as Agent Bridge can search contacts and recent calls. Each one asks you once in a notification, and a call needs your tap every time.",
+                    trailing = { Switch(agentTools, { agentTools = it; vm.prefs.agentTools = it }) },
+                )
+                InfoRow(
+                    Icons.Filled.Security, "Agent apps you allowed",
+                    "See or remove them",
+                    onClick = { io.github.amandhakar.agenttools.AgentTools.openAccessSettings(ctx) },
+                )
+            }
+
             SectionLabel("Google contacts")
             GroupCard {
                 InfoRow(
