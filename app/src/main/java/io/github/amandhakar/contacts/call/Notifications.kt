@@ -106,7 +106,8 @@ object Notifications {
             }
             else -> "Calling…"
         }
-        val who = (info.tag?.let { "${it.name} · $label" } ?: label) + (route?.let { " · $it" } ?: "") + if (otherCalls > 0) " · +$otherCalls more" else ""
+        val agent = AgentCalls.agentFor(info.call)
+        val who = (agent?.let { "$it call · " } ?: "") + (info.tag?.let { "${it.name} · $label" } ?: label) + (route?.let { " · $it" } ?: "") + if (otherCalls > 0) " · +$otherCalls more" else ""
         val photo = contactPhoto(ctx, io.github.amandhakar.contacts.util.CallerImages.photoFor(io.github.amandhakar.contacts.data.Prefs(ctx), info.contactId, info.photoUri))
         val b = NotificationCompat.Builder(ctx, CH_ONGOING)
             .also { smallIcon(it, photo) }
@@ -129,7 +130,11 @@ object Notifications {
         b.addExtras(Bundle().apply {
             putBoolean("android.requestPromotedOngoing", true)
             // Before the call is answered: the category (else the state) in the chip. Once live, no text, so the timer shows.
-            val chip = if (live) null else info.tag?.name ?: (if (info.state == android.telecom.Call.STATE_HOLDING) "On hold" else "Calling")
+            val chip = if (live) null else info.tag?.name ?: when {
+                info.state == android.telecom.Call.STATE_HOLDING -> "On hold"
+                agent != null -> "AI calling"
+                else -> "Calling"
+            }
             if (chip != null) putString("android.shortCriticalText", chip)
         })
         NotificationManagerCompat.from(ctx).notify(ID_ONGOING, b.build())
