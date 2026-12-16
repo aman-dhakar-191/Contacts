@@ -282,9 +282,20 @@ class ContactsRepo(private val ctx: Context) {
         cr.delete(Uri.withAppendedPath(Contacts.CONTENT_LOOKUP_URI, lookupKey), null, null)
     }
 
+    /** True when the contact list shows this contact (it isn't only in a hidden account). */
+    fun isShown(id: Long): Boolean = visibleIds()?.contains(id) ?: true
+
+    /** The contact a raw contact belongs to now. Android can move it to a new contact id after an edit. */
+    fun contactIdOfRaw(rawId: Long): Long? = cr.query(
+        ContentUris.withAppendedId(RawContacts.CONTENT_URI, rawId), arrayOf(RawContacts.CONTACT_ID), null, null, null,
+    )?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
+
     fun save(d: ContactDraft): Boolean {
         val ops = ArrayList<ContentProviderOperation>()
         val isNew = d.id == null || d.rawContactId == null
+        // A new name can stop Android from seeing the linked copies (such as WhatsApp's) as the same person, which
+        // splits the contact and gives it a new id. Pin the copies together first.
+        if (!isNew && !d.keepName) merge(listOf(d.id!!))
         fun dataInsert(): ContentProviderOperation.Builder {
             val b = ContentProviderOperation.newInsert(Data.CONTENT_URI)
             return if (isNew) b.withValueBackReference(Data.RAW_CONTACT_ID, 0) else b.withValue(Data.RAW_CONTACT_ID, d.rawContactId)
