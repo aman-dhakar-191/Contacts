@@ -390,7 +390,12 @@ class ContactsAgentTools : AgentToolService() {
     /** Works out the change, or throws IllegalArgumentException saying why it can't be made. */
     private fun planEdit(args: JSONObject): Edit {
         val id = args.optLong("id", -1)
-        val d = ContactsRepo(this).detail(id) ?: throw IllegalArgumentException("No contact with id $id")
+        val repo = ContactsRepo(this)
+        val d = repo.detail(id)
+            ?: throw IllegalArgumentException("No contact with id $id. Ids can change after an edit, so search again and use the new id.")
+        require(repo.isShown(id)) {
+            "Contact $id isn't in the contact list any more. Ids can change after an edit, so search again and use the new id."
+        }
         val raw = d.rawContactId
         require(raw != null && d.sources.any { it.id == raw && !it.readOnly }) {
             "${d.name} is only saved in accounts that only their own app can change (such as WhatsApp), so Contacts can't edit it."
@@ -434,6 +439,7 @@ class ContactsAgentTools : AgentToolService() {
             id = d.id, rawContactId = raw, name = newName ?: d.name,
             phones = phones, emails = emails, groupIds = mainGroups(raw), account = d.account, photo = null,
             originalPhones = d.phones, originalEmails = d.emailRows,
+            keepName = newName == null,
         )
         return Edit(draft, "Change ${d.name}: ${parts.joinToString(", ")}?")
     }
@@ -442,7 +448,8 @@ class ContactsAgentTools : AgentToolService() {
         name = "edit_contact",
         title = "Edit a contact",
         description = "Changes a contact found with search_contacts: rename it, add or remove a phone number, or add " +
-            "an email. The user must confirm on the phone. Numbers kept by apps like WhatsApp can't be changed.",
+            "an email. The user must confirm on the phone. Numbers kept by apps like WhatsApp can't be changed. Returns the " +
+            "contact's id afterwards, which can differ from the one passed in; use the returned id from then on.",
         inputSchema = schema {
             integer("id", "Contact id from search_contacts", required = true, min = 1)
             string("name", "New full name")
@@ -455,8 +462,24 @@ class ContactsAgentTools : AgentToolService() {
     ) { args ->
         need(Manifest.permission.WRITE_CONTACTS, "change contacts")
         val edit = planEdit(args)
-        if (!ContactsRepo(this).save(edit.draft)) return@AgentTool ToolResult.error("Contacts couldn't save the change.")
-        ToolResult.json(JSONObject().put("saved", true).put("id", edit.draft.id).put("name", edit.draft.name))
+        val repo = ContactsRepo(this)
+        if (!repo.save(edit.draft)) return@AgentTool ToolResult.error("Contacts couldn't save the change.")
+        // Read the contact back where it is now: Android can give it a new id after an edit.
+        val oldId = edit.draft.id ?: -1
+        val nowId = edit.draft.rawContactId?.let { repo.contactIdOfRaw(it) } ?: oldId
+        val after = repo.detail(nowId)
+        val addPhone = args.optString("add_phone").trim().takeIf { it.isNotEmpty() }?.let { cleanNumber(it) }
+        if (after == null || !repo.isShown(nowId) || (addPhone != null && after.phones.none { sameNumber(it.number, addPhone) })) {
+            return@AgentTool ToolResult.error(
+                "The change was written, but it doesn't show on the contact in the list. Search again and check the contact before trying again.",
+            )
+        }
+        val out = JSONObject().put("saved", true).put("id", nowId).put("name", after.name)
+        if (nowId != oldId) out.put("previousId", oldId).put("idNote", "This contact's id changed; use the new id from now on.")
+        if (!edit.draft.keepName && after.name != edit.draft.name) {
+            out.put("note", "Saved the name ${edit.draft.name}, but the phone still shows ${after.name}, taken from a linked account.")
+        }
+        ToolResult.json(out)
     }
 
     // ---------- WhatsApp ----------

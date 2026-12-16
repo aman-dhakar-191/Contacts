@@ -97,6 +97,8 @@ class ContactDraft(
     // The editable rows as they were when the editor opened; saved rows missing from [phones]/[emails] are deleted.
     val originalPhones: List<PhoneEntry> = emptyList(),
     val originalEmails: List<EmailEntry> = emptyList(),
+    // Leave the saved name as it is (an edit that only adds or removes a number or email).
+    val keepName: Boolean = false,
 )
 
 data class CallerInfo(val contactId: Long, val name: String, val photoUri: String?)

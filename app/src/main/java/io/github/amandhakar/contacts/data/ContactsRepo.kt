@@ -282,9 +282,20 @@ class ContactsRepo(private val ctx: Context) {
         cr.delete(Uri.withAppendedPath(Contacts.CONTENT_LOOKUP_URI, lookupKey), null, null)
     }
 
+    /** True when the contact list shows this contact (it isn't only in a hidden account). */
+    fun isShown(id: Long): Boolean = visibleIds()?.contains(id) ?: true
+
+    /** The contact a raw contact belongs to now. Android can move it to a new contact id after an edit. */
+    fun contactIdOfRaw(rawId: Long): Long? = cr.query(
+        ContentUris.withAppendedId(RawContacts.CONTENT_URI, rawId), arrayOf(RawContacts.CONTACT_ID), null, null, null,
+    )?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
+
     fun save(d: ContactDraft): Boolean {
         val ops = ArrayList<ContentProviderOperation>()
         val isNew = d.id == null || d.rawContactId == null
+        // A new name can stop Android from seeing the linked copies (such as WhatsApp's) as the same person, which
+        // splits the contact and gives it a new id. Pin the copies together first.
+        if (!isNew && !d.keepName) merge(listOf(d.id!!))
         fun dataInsert(): ContentProviderOperation.Builder {
             val b = ContentProviderOperation.newInsert(Data.CONTENT_URI)
             return if (isNew) b.withValueBackReference(Data.RAW_CONTACT_ID, 0) else b.withValue(Data.RAW_CONTACT_ID, d.rawContactId)
@@ -298,7 +309,8 @@ class ContactsRepo(private val ctx: Context) {
         } else {
             // Name, labels and photo live on the main copy. Phones and emails are changed row by row below, so
             // numbers kept in other linked accounts are never copied into this one.
-            val mimes = mutableListOf(StructuredName.CONTENT_ITEM_TYPE, GroupMembership.CONTENT_ITEM_TYPE)
+            val mimes = mutableListOf(GroupMembership.CONTENT_ITEM_TYPE)
+            if (!d.keepName) mimes += StructuredName.CONTENT_ITEM_TYPE
             if (d.photo != null || d.removePhoto) mimes += Photo.CONTENT_ITEM_TYPE
             ops += ContentProviderOperation.newDelete(Data.CONTENT_URI)
                 .withSelection(
@@ -306,8 +318,13 @@ class ContactsRepo(private val ctx: Context) {
                     arrayOf(d.rawContactId.toString()) + mimes.toTypedArray(),
                 ).build()
         }
-        ops += dataInsert().withValue(Data.MIMETYPE, StructuredName.CONTENT_ITEM_TYPE)
-            .withValue(StructuredName.DISPLAY_NAME, d.name).build()
+        if (isNew || !d.keepName) {
+            // Super primary, so the name typed here is the one shown even when a linked account (such as WhatsApp)
+            // has its own name for the person.
+            ops += dataInsert().withValue(Data.MIMETYPE, StructuredName.CONTENT_ITEM_TYPE)
+                .withValue(StructuredName.DISPLAY_NAME, d.name)
+                .withValue(Data.IS_PRIMARY, 1).withValue(Data.IS_SUPER_PRIMARY, 1).build()
+        }
 
         // Phones. Only rows the editor loaded as editable can be changed or deleted.
         val origPhones = d.originalPhones.filter { !it.readOnly && it.dataId != null }.associateBy { it.dataId!! }
