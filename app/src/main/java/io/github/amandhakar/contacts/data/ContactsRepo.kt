@@ -298,7 +298,8 @@ class ContactsRepo(private val ctx: Context) {
         } else {
             // Name, labels and photo live on the main copy. Phones and emails are changed row by row below, so
             // numbers kept in other linked accounts are never copied into this one.
-            val mimes = mutableListOf(StructuredName.CONTENT_ITEM_TYPE, GroupMembership.CONTENT_ITEM_TYPE)
+            val mimes = mutableListOf(GroupMembership.CONTENT_ITEM_TYPE)
+            if (!d.keepName) mimes += StructuredName.CONTENT_ITEM_TYPE
             if (d.photo != null || d.removePhoto) mimes += Photo.CONTENT_ITEM_TYPE
             ops += ContentProviderOperation.newDelete(Data.CONTENT_URI)
                 .withSelection(
@@ -306,8 +307,13 @@ class ContactsRepo(private val ctx: Context) {
                     arrayOf(d.rawContactId.toString()) + mimes.toTypedArray(),
                 ).build()
         }
-        ops += dataInsert().withValue(Data.MIMETYPE, StructuredName.CONTENT_ITEM_TYPE)
-            .withValue(StructuredName.DISPLAY_NAME, d.name).build()
+        if (isNew || !d.keepName) {
+            // Super primary, so the name typed here is the one shown even when a linked account (such as WhatsApp)
+            // has its own name for the person.
+            ops += dataInsert().withValue(Data.MIMETYPE, StructuredName.CONTENT_ITEM_TYPE)
+                .withValue(StructuredName.DISPLAY_NAME, d.name)
+                .withValue(Data.IS_PRIMARY, 1).withValue(Data.IS_SUPER_PRIMARY, 1).build()
+        }
 
         // Phones. Only rows the editor loaded as editable can be changed or deleted.
         val origPhones = d.originalPhones.filter { !it.readOnly && it.dataId != null }.associateBy { it.dataId!! }

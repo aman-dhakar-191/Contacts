@@ -434,6 +434,7 @@ class ContactsAgentTools : AgentToolService() {
             id = d.id, rawContactId = raw, name = newName ?: d.name,
             phones = phones, emails = emails, groupIds = mainGroups(raw), account = d.account, photo = null,
             originalPhones = d.phones, originalEmails = d.emailRows,
+            keepName = newName == null,
         )
         return Edit(draft, "Change ${d.name}: ${parts.joinToString(", ")}?")
     }
@@ -455,8 +456,15 @@ class ContactsAgentTools : AgentToolService() {
     ) { args ->
         need(Manifest.permission.WRITE_CONTACTS, "change contacts")
         val edit = planEdit(args)
-        if (!ContactsRepo(this).save(edit.draft)) return@AgentTool ToolResult.error("Contacts couldn't save the change.")
-        ToolResult.json(JSONObject().put("saved", true).put("id", edit.draft.id).put("name", edit.draft.name))
+        val repo = ContactsRepo(this)
+        if (!repo.save(edit.draft)) return@AgentTool ToolResult.error("Contacts couldn't save the change.")
+        // Report the name the phone now shows, read back, not the one in the request.
+        val after = repo.detail(edit.draft.id ?: -1)
+        val out = JSONObject().put("saved", true).put("id", after?.id ?: edit.draft.id).put("name", after?.name ?: edit.draft.name)
+        if (!edit.draft.keepName && after != null && after.name != edit.draft.name) {
+            out.put("note", "Saved the name ${edit.draft.name}, but the phone still shows ${after.name}, taken from a linked account.")
+        }
+        ToolResult.json(out)
     }
 
     // ---------- WhatsApp ----------
