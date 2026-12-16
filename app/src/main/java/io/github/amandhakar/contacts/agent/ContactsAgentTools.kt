@@ -52,10 +52,12 @@ class ContactsAgentTools : AgentToolService() {
         "Read the user's contacts and call log, place a call, add or edit a contact (each after the user confirms on " +
             "the phone), and open a WhatsApp chat. Search first, then use the contact's id or number. Name search " +
             "forgives misspellings and nicknames, so check the matched name before acting. After call_number, use " +
-            "call_result to hear whether the call was answered."
+            "call_result to hear whether the call was answered. send_sms and block_number act at once, without asking on " +
+            "the phone, so get the user's OK first."
 
     override fun tools(): List<AgentTool> = listOf(
-        searchContacts, getContact, recentCalls, callNumber, callResult, addContact, editContact, openWhatsApp,
+        searchContacts, getContact, recentCalls, missedCalls, callNumber, callResult, addContact, editContact, openWhatsApp,
+        sendSms, remindToCallBack, blockNumber,
     )
 
     companion object {
@@ -511,5 +513,135 @@ class ContactsAgentTools : AgentToolService() {
             .put("chatWith", who)
             .put("whatsAppInstalled", app != null)
             .put("note", "The user taps the notification on the phone to open the chat; nothing is sent until they tap Send in WhatsApp."))
+    }
+
+    private val missedCalls = AgentTool(
+        name = "missed_calls",
+        title = "Missed calls",
+        description = "Missed and rejected calls in the last N hours, grouped by number: name, how many times, the " +
+            "last one (UTC), and whether the user has since called them or answered a call from them.",
+        inputSchema = schema { integer("hours", "How far back to look, in hours (default 24, at most 720)", min = 1, max = 720) },
+    ) { args ->
+        need(Manifest.permission.READ_CALL_LOG, "read the call log")
+        val hours = args.optInt("hours", 24).coerceIn(1, 720)
+        val since = System.currentTimeMillis() - hours * 3_600_000L
+        val calls = CallLogRepo(this).load(2000).filter { it.date >= since }
+        class Group(val number: String, var name: String?, var count: Int, var last: Long)
+        val groups = LinkedHashMap<String, Group>()
+        calls.filter { it.type == CallLog.Calls.MISSED_TYPE || it.type == CallLog.Calls.REJECTED_TYPE }.forEach { c ->
+            val key = PhoneUtil.key(c.number).ifEmpty { c.number }
+            val g = groups.getOrPut(key) { Group(c.number, c.cachedName, 0, c.date) }
+            g.count++
+            if (c.date > g.last) g.last = c.date
+            if (g.name == null) g.name = c.cachedName
+        }
+        val list = JSONArray()
+        groups.values.sortedByDescending { it.last }.forEach { g ->
+            val reached = calls.any { c ->
+                c.date > g.last && sameNumber(c.number, g.number) &&
+                    (c.type == CallLog.Calls.OUTGOING_TYPE || (c.type == CallLog.Calls.INCOMING_TYPE && c.durationSec > 0))
+            }
+            list.put(JSONObject()
+                .put("number", g.number)
+                .put("name", g.name ?: JSONObject.NULL)
+                .put("times", g.count)
+                .put("last", Instant.ofEpochMilli(g.last).toString())
+                .put("talkedSince", reached))
+        }
+        ToolResult.json(JSONObject().put("hours", hours).put("missed", list).put("total", groups.values.sumOf { it.count }))
+    }
+
+    private val sendSms = AgentTool(
+        name = "send_sms",
+        title = "Send a text",
+        description = "Sends an SMS from this phone to a number, at once, without asking on the phone (get the user's " +
+            "OK first: it can't be taken back). If Contacts isn't allowed to send texts, it shows a notification " +
+            "that opens the messaging app with the text ready instead, and nothing is sent.",
+        inputSchema = schema {
+            string("number", "Phone number to text, as listed for the contact", required = true)
+            string("text", "The message", required = true)
+        },
+        readOnly = false,
+    ) { args ->
+        val n = cleanNumber(args.optString("number"))
+        val text = args.optString("text").trim()
+        require(text.isNotEmpty()) { "text is empty" }
+        require(text.length <= 1600) { "text is too long (1600 characters at most)" }
+        val name = ContactsRepo(this).lookup(n)?.name
+        if (checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) {
+            @Suppress("DEPRECATION")
+            val sms = if (android.os.Build.VERSION.SDK_INT >= 31) getSystemService(android.telephony.SmsManager::class.java)
+                else android.telephony.SmsManager.getDefault()
+            sms.sendMultipartTextMessage(n, null, sms.divideMessage(text), null, null)
+            return@AgentTool ToolResult.json(JSONObject().put("sent", true).put("to", n).put("name", name ?: JSONObject.NULL)
+                .put("note", "Handed to the phone to send; delivery isn't confirmed."))
+        }
+        val nm = getSystemService(NotificationManager::class.java)
+        if (!nm.areNotificationsEnabled()) {
+            return@AgentTool ToolResult.error("Contacts isn't allowed to send texts and its notifications are off, so nothing was sent.")
+        }
+        nm.createNotificationChannel(NotificationChannel(CH_AGENT, "Agent actions", NotificationManager.IMPORTANCE_HIGH))
+        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(n))).putExtra("sms_body", text)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val pi = PendingIntent.getActivity(this, n.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        nm.notify(7500 + (n.hashCode() and 0xfff), NotificationCompat.Builder(this, CH_AGENT)
+            .setSmallIcon(R.drawable.ic_stat_call)
+            .setContentTitle("Text ${name ?: n}")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .build())
+        ToolResult.json(JSONObject().put("sent", false).put("shown", true)
+            .put("note", "Contacts isn't allowed to send texts (Settings > AI agents > Allow texting), so the user taps the notification and then Send."))
+    }
+
+    private val remindToCallBack = AgentTool(
+        name = "remind_to_call_back",
+        title = "Remind me to call back",
+        description = "Sets a reminder on the phone to call a number back: after some minutes, a notification says who " +
+            "to call, and tapping it opens the dialer. It may come a few minutes late, and is lost if the phone restarts.",
+        inputSchema = schema {
+            string("number", "Phone number to call back", required = true)
+            integer("in_minutes", "Minutes from now (default 60)", min = 1, max = 10080)
+            string("note", "A few words shown on the reminder, such as what it's about")
+        },
+        readOnly = false,
+    ) { args ->
+        val n = cleanNumber(args.optString("number"))
+        val minutes = args.optInt("in_minutes", 60).coerceIn(1, 10080)
+        val at = System.currentTimeMillis() + minutes * 60_000L
+        val who = ContactsRepo(this).lookup(n)?.name ?: n
+        if (!getSystemService(NotificationManager::class.java).areNotificationsEnabled()) {
+            return@AgentTool ToolResult.error("Contacts' notifications are off, so a reminder wouldn't show.")
+        }
+        CallBackReminder.schedule(this, n, who, args.optString("note").trim().take(200).ifEmpty { null }, at)
+        ToolResult.json(JSONObject().put("reminder", "Call back $who").put("at", Instant.ofEpochMilli(at).toString()))
+    }
+
+    private val blockNumber = AgentTool(
+        name = "block_number",
+        title = "Block a number",
+        description = "Blocks calls and texts from a number on this phone, at once, without asking on the phone (get " +
+            "the user's OK first). Needs Contacts to be the default phone app. The user can unblock it in the phone's " +
+            "blocked numbers list.",
+        inputSchema = schema { string("number", "Phone number to block", required = true) },
+        readOnly = false,
+    ) { args ->
+        val n = cleanNumber(args.optString("number"))
+        if (!android.provider.BlockedNumberContract.canCurrentUserBlockNumbers(this)) {
+            return@AgentTool ToolResult.error("Contacts can block numbers only while it's the default phone app.")
+        }
+        val values = android.content.ContentValues().apply {
+            put(android.provider.BlockedNumberContract.BlockedNumbers.COLUMN_ORIGINAL_NUMBER, n)
+        }
+        try {
+            contentResolver.insert(android.provider.BlockedNumberContract.BlockedNumbers.CONTENT_URI, values)
+        } catch (e: SecurityException) {
+            return@AgentTool ToolResult.error("Contacts can block numbers only while it's the default phone app.")
+        }
+        val name = ContactsRepo(this).lookup(n)?.name
+        ToolResult.json(JSONObject().put("blocked", n).put("name", name ?: JSONObject.NULL))
     }
 }
