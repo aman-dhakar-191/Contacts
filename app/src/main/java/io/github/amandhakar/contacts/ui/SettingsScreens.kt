@@ -198,8 +198,20 @@ fun SettingsScreen(vm: AppViewModel, requestPermissions: () -> Unit, requestDefa
                 var agentTools by remember { mutableStateOf(vm.prefs.agentTools) }
                 InfoRow(
                     Icons.Filled.Science, "Let AI agent apps use Contacts",
-                    "Agent apps such as Agent Bridge can search contacts and recent calls. Each one asks you once in a notification, and a call needs your tap every time.",
+                    "Agent apps such as Agent Bridge can search contacts and recent calls. Each one asks you once in a notification, and a call or a change to a contact needs your tap every time.",
                     trailing = { Switch(agentTools, { agentTools = it; vm.prefs.agentTools = it }) },
+                )
+                var agentEvents by remember { mutableStateOf(vm.prefs.agentEvents) }
+                InfoRow(
+                    Icons.Filled.Phone, "Tell agent apps about missed calls",
+                    "Keeps missed calls on this phone for allowed agent apps to read when they check. Needs the switch above.",
+                    trailing = {
+                        Switch(agentEvents, {
+                            agentEvents = it
+                            vm.prefs.agentEvents = it
+                            if (!it) io.github.amandhakar.agenttools.AgentEvents.clear(ctx)
+                        })
+                    },
                 )
                 InfoRow(
                     Icons.Filled.Security, "Agent apps you allowed",

@@ -109,7 +109,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.1")
     implementation("androidx.core:core-ktx:1.16.0")
     // Tools for AI agent apps on the phone (see agent/ContactsAgentTools.kt)
-    implementation("aman-dhakar-191:agent-tools-sdk:0.1.1@aar")
+    implementation("aman-dhakar-191:agent-tools-sdk:0.2.0@aar")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2") // needed by the Agent Tools SDK
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-analytics")
