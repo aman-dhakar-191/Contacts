@@ -198,7 +198,7 @@ fun SettingsScreen(vm: AppViewModel, requestPermissions: () -> Unit, requestDefa
                 var agentTools by remember { mutableStateOf(vm.prefs.agentTools) }
                 InfoRow(
                     Icons.Filled.Science, "Let AI agent apps use Contacts",
-                    "Agent apps such as Agent Bridge can search contacts and recent calls. Each one asks you once in a notification, and a call or a change to a contact needs your tap every time.",
+                    "Agent apps such as Agent Bridge can search contacts and recent calls. Each one asks you once in a notification. Calls and contact changes ask for your tap unless you turn that off below.",
                     trailing = { Switch(agentTools, { agentTools = it; vm.prefs.agentTools = it }) },
                 )
                 var agentEvents by remember { mutableStateOf(vm.prefs.agentEvents) }
@@ -212,6 +212,32 @@ fun SettingsScreen(vm: AppViewModel, requestPermissions: () -> Unit, requestDefa
                             if (!it) io.github.amandhakar.agenttools.AgentEvents.clear(ctx)
                         })
                     },
+                )
+                var askCalls by remember { mutableStateOf(io.github.amandhakar.agenttools.AgentConfirmations.isOn(ctx, "call_number")) }
+                InfoRow(
+                    Icons.Filled.Phone, "Ask me before an agent calls",
+                    if (askCalls) "A notification asks you to tap Do it before each call an agent places."
+                    else "Off: agents call right away. Anyone who can use your agent app, or your connector's address, can place calls from this phone.",
+                    trailing = { Switch(askCalls, { askCalls = it; io.github.amandhakar.agenttools.AgentConfirmations.set(ctx, "call_number", it) }) },
+                )
+                var askEdits by remember { mutableStateOf(io.github.amandhakar.agenttools.AgentConfirmations.isOn(ctx, "add_contact")) }
+                InfoRow(
+                    Icons.Filled.Security, "Ask me before an agent adds or edits a contact",
+                    if (askEdits) "A notification asks you to tap Do it before each change."
+                    else "Off: agents add and edit contacts right away.",
+                    trailing = {
+                        Switch(askEdits, {
+                            askEdits = it
+                            io.github.amandhakar.agenttools.AgentConfirmations.set(ctx, "add_contact", it)
+                            io.github.amandhakar.agenttools.AgentConfirmations.set(ctx, "edit_contact", it)
+                        })
+                    },
+                )
+                var fullScreen by remember { mutableStateOf(vm.prefs.agentCallFullScreen) }
+                InfoRow(
+                    Icons.Filled.Phone, "Full call screen for agent calls",
+                    "Off: a call an agent places shows only as a live notification that says so, with Hang up. Tap it for the call screen.",
+                    trailing = { Switch(fullScreen, { fullScreen = it; vm.prefs.agentCallFullScreen = it }) },
                 )
                 InfoRow(
                     Icons.Filled.Security, "Agent apps and activity",

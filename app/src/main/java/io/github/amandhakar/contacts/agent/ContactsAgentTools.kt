@@ -217,7 +217,7 @@ class ContactsAgentTools : AgentToolService() {
     private val callNumber = AgentTool(
         name = "call_number",
         title = "Call a number",
-        description = "Places a phone call. The user must tap \"Do it\" on the phone first; nothing happens otherwise.",
+        description = "Places a phone call. Unless the user turned it off in Contacts' settings, they must tap \"Do it\" on the phone first, and nothing happens otherwise. The call shows as a notification that says an agent is calling, with Hang up.",
         inputSchema = schema { string("number", "Phone number to call, as listed for the contact", required = true) },
         readOnly = false,
         confirm = { args ->
@@ -229,7 +229,11 @@ class ContactsAgentTools : AgentToolService() {
         need(Manifest.permission.CALL_PHONE, "place calls")
         val n = cleanNumber(args.optString("number"))
         val placedAt = Instant.now()
-        getSystemService(TelecomManager::class.java).placeCall(Uri.fromParts("tel", n, null), Bundle())
+        val agent = io.github.amandhakar.agenttools.AgentTools.callingAgentLabel() ?: "An AI agent"
+        getSystemService(TelecomManager::class.java).placeCall(
+            Uri.fromParts("tel", n, null),
+            io.github.amandhakar.contacts.call.AgentCalls.extrasFor(n, agent),
+        )
         ToolResult.json(JSONObject()
             .put("calling", n)
             .put("placedAt", placedAt.toString())

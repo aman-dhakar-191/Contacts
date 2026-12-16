@@ -94,8 +94,12 @@ class CallService : InCallService() {
             updateNotifications()
         }
 
+        val byAgent = AgentCalls.claim(call, number, incomingCall)
         updateNotifications()
-        if (call.state != Call.STATE_RINGING) openCallScreen()
+        if (byAgent && !Prefs(applicationContext).agentCallFullScreen) {
+            // An agent placed it: the live notification shows it, with Hang up; no full call screen.
+            Telemetry.event("agent_call_compact")
+        } else if (call.state != Call.STATE_RINGING) openCallScreen()
         else scope.launch {
             // Nothing else in front (home screen, lock screen, screen off): show the whole call screen, not only the popup.
             val open = IncomingScreen.shouldOpen(applicationContext)

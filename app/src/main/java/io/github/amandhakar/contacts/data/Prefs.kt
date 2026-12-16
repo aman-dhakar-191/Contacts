@@ -99,6 +99,11 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("agent_events", false)
         set(v) = sp.edit().putBoolean("agent_events", v).apply()
 
+    /** Agent-placed calls open the full call screen like any other call. Off: only the live notification. */
+    var agentCallFullScreen: Boolean
+        get() = sp.getBoolean("agent_call_full_screen", false)
+        set(v) = sp.edit().putBoolean("agent_call_full_screen", v).apply()
+
     var autoRecord: Boolean
         get() = sp.getBoolean("auto_record", false)
         set(v) = sp.edit().putBoolean("auto_record", v).apply()
