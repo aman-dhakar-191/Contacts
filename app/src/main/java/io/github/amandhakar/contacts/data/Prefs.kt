@@ -89,6 +89,11 @@ class Prefs(ctx: Context) {
         get() = sp.getString("caller_button_style", "circle") ?: "circle"
         set(v) = sp.edit().putString("caller_button_style", if (v == "rounded") "rounded" else "circle").apply()
 
+    /** Lets AI agent apps (through the Agent Tools SDK) read contacts and the call log. Off by default. */
+    var agentTools: Boolean
+        get() = sp.getBoolean("agent_tools", false)
+        set(v) = sp.edit().putBoolean("agent_tools", v).apply()
+
     var autoRecord: Boolean
         get() = sp.getBoolean("auto_record", false)
         set(v) = sp.edit().putBoolean("auto_record", v).apply()

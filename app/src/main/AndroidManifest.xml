@@ -100,6 +100,19 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <!-- Tools for AI agent apps (Agent Tools SDK). Answers nothing until Settings > AI agents is on, and asks
+             the user to allow each agent app once. -->
+        <service
+            android:name=".agent.ContactsAgentTools"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="io.github.amandhakar.agenttools.TOOL_SERVICE" />
+            </intent-filter>
+            <meta-data
+                android:name="io.github.amandhakar.agenttools.DESCRIPTION"
+                android:value="Search contacts, read recent calls, place a call after you confirm" />
+        </service>
+
         <receiver android:name=".call.CallActionReceiver" android:exported="false" />
         <!-- After an update: restarts the Accessibility helper if Android left it "Not working". -->
         <receiver android:name=".call.HelperUpdateReceiver" android:exported="false">
