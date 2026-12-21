@@ -58,6 +58,7 @@ import io.github.amandhakar.contacts.AppViewModel
 import io.github.amandhakar.contacts.Screen
 import io.github.amandhakar.contacts.call.Dialer
 import io.github.amandhakar.contacts.util.PhoneUtil
+import io.github.amandhakar.contacts.util.SecretCodes
 import io.github.amandhakar.contacts.util.T9
 
 @Composable
@@ -77,8 +78,18 @@ fun KeypadTab(vm: AppViewModel) {
         if (number.isBlank()) null else vm.numberIndex.value[PhoneUtil.key(number)]
     }
 
+    // Secret codes like *#*#284#*#*: hand them to Android as soon as the full pattern is in, then clear the dialpad.
+    fun runSecretCode(): Boolean {
+        val code = SecretCodes.parse(number) ?: return false
+        number = ""
+        if (!SecretCodes.send(ctx, code)) Toast.makeText(ctx, "Android didn't accept code $code", Toast.LENGTH_SHORT).show()
+        return true
+    }
+    LaunchedEffect(number) { runSecretCode() }
+
     fun place() {
         if (number.isBlank()) return
+        if (runSecretCode()) return
         if (Dialer.accounts(ctx).size > 1) pickSim = true else { Dialer.call(ctx, number); number = "" }
     }
 
