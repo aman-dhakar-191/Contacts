@@ -219,7 +219,7 @@ class ContactsAgentTools : AgentToolService() {
     private val callNumber = AgentTool(
         name = "call_number",
         title = "Call a number",
-        description = "Places a phone call. Unless the user turned it off in Contacts' settings, they must tap \"Do it\" on the phone first, and nothing happens otherwise. The call shows as a notification that says an agent is calling, with Hang up.",
+        description = "Places a phone call. Unless the user turned it off in Contacts' settings, they must tap \"Call\" on the phone first, and nothing happens otherwise. The call shows as a notification that says an agent is calling, with Hang up.",
         inputSchema = schema { string("number", "Phone number to call, as listed for the contact", required = true) },
         readOnly = false,
         confirm = { args ->
