@@ -1,4 +1,7 @@
 <resources>
     <color name="window_bg">#F5FBF5</color>
     <color name="ic_launcher_background">#1B6B4A</color>
+    <!-- The Agent Tools SDK's Agent access screen, in Contacts' green (primary / onPrimary in ui/Common.kt). -->
+    <color name="agent_tools_accent">#1B6B4A</color>
+    <color name="agent_tools_on_accent">#FFFFFF</color>
 </resources>
