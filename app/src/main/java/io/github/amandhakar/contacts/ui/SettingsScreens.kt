@@ -216,14 +216,14 @@ fun SettingsScreen(vm: AppViewModel, requestPermissions: () -> Unit, requestDefa
                 var askCalls by remember { mutableStateOf(io.github.amandhakar.agenttools.AgentConfirmations.isOn(ctx, "call_number")) }
                 InfoRow(
                     Icons.Filled.Phone, "Ask me before an agent calls",
-                    if (askCalls) "A notification asks you to tap Do it before each call an agent places."
+                    if (askCalls) "A notification asks you to tap Call before each call an agent places."
                     else "Off: agents call right away. Anyone who can use your agent app, or your connector's address, can place calls from this phone.",
                     trailing = { Switch(askCalls, { askCalls = it; io.github.amandhakar.agenttools.AgentConfirmations.set(ctx, "call_number", it) }) },
                 )
                 var askEdits by remember { mutableStateOf(io.github.amandhakar.agenttools.AgentConfirmations.isOn(ctx, "add_contact")) }
                 InfoRow(
                     Icons.Filled.Security, "Ask me before an agent adds or edits a contact",
-                    if (askEdits) "A notification asks you to tap Do it before each change."
+                    if (askEdits) "A notification asks you to tap Add or Edit before each change."
                     else "Off: agents add and edit contacts right away.",
                     trailing = {
                         Switch(askEdits, {
