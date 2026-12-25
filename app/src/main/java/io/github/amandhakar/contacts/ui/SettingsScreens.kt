@@ -256,9 +256,9 @@ fun SettingsScreen(vm: AppViewModel, requestPermissions: () -> Unit, requestDefa
                     trailing = { Switch(fullScreen, { fullScreen = it; vm.prefs.agentCallFullScreen = it }) },
                 )
                 InfoRow(
-                    Icons.Filled.Security, "Agent apps and activity",
+                    Icons.Filled.Security, "Agent access",
                     "Which agent apps may use Contacts, and every call they made, with their reason",
-                    onClick = { vm.push(Screen.AgentAccess) },
+                    onClick = { io.github.amandhakar.agenttools.AgentTools.openAccessSettings(ctx) },
                 )
             }
 
